@@ -4,6 +4,7 @@ import {PlayFill, StopFill} from "react-bootstrap-icons";
 import {CoilID} from "../../common/constants";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
+import {MidiRecording} from "../../common/MidiPlaylistTypes";
 import {AutonomousPreset} from "../../common/UIConfig";
 import {CoilSynth} from "../audio/CoilSynth";
 import {processIPC} from "../ipc/IPCProvider";
@@ -276,6 +277,9 @@ interface PianoPanelState {
     midiRecordName: string;
     midiRecordMetronome: boolean;
     midiRecordStatus: string;
+    // The most recent recording, kept so it can be played back right away
+    lastMidiRecording?: MidiRecording;
+    playingMidiRecording: boolean;
 }
 
 // Natural note letters mapped to their pitch class in the same octave the normal keyboard layout
@@ -356,6 +360,10 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private firstLayerLastEventTime?: number;
     private midiRecorder?: PianoMidiRecorder;
     private waitingForSavedRecording = false;
+    private midiPlaybackTimeouts: Array<ReturnType<typeof setTimeout>> = [];
+    // Every currently sounding voice and where it is sounding. A note has to be ended where it was
+    // started, which isn't necessarily where the preview toggle points to by then.
+    private readonly soundingVoices = new Map<string, { note: number, preview: boolean }>();
     // Tracked live (not just at press time) so an already-running arpeggio switches between
     // major/minor as soon as AltGr is pressed or released, instead of only at the initial press.
     private altGrHeld = false;
@@ -426,6 +434,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             midiRecording: false,
             newAutonomousPresetName: '',
             previewMode: true,
+            playingMidiRecording: false,
             pressedBaseNotes: new Set(),
             recordingBeat: false,
             slideEnabled: false,
@@ -480,6 +489,9 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         if (!prevState.previewMode && this.state.previewMode) {
             this.synth.prewarm();
         }
+        if (prevState.previewMode !== this.state.previewMode) {
+            this.silenceOtherOutput();
+        }
         // The metronome's interval is otherwise fixed at whatever BPM was current when it started.
         if (prevState.bpm !== this.state.bpm && this.state.metronomeEnabled) {
             this.startMetronome();
@@ -494,6 +506,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         this.stopMetronome();
         this.stopAutonomous();
         this.stopMidiRecording();
+        this.stopMidiPlayback();
         if (this.loopRecording) {
             this.finishRecordingLayer();
         }
@@ -537,6 +550,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             this.recordLoopEvent(note, true);
             this.midiRecorder?.recordNote(note, true);
         }
+        const previous = this.soundingVoices.get(key);
+        if (previous && (previous.note !== note || previous.preview !== this.state.previewMode)) {
+            this.endVoice(key);
+        }
+        this.soundingVoices.set(key, {note, preview: this.state.previewMode});
         if (this.state.previewMode) {
             this.synth.noteOn(key, note);
         } else {
@@ -549,10 +567,33 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             this.recordLoopEvent(note, false);
             this.midiRecorder?.recordNote(note, false);
         }
-        if (this.state.previewMode) {
+        this.endVoice(key);
+    }
+
+    private endVoice(key: string) {
+        const voice = this.soundingVoices.get(key);
+        if (!voice) {
+            return;
+        }
+        this.soundingVoices.delete(key);
+        if (voice.preview) {
             this.synth.noteOff(key);
         } else {
-            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, noteOffBytes(note));
+            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, noteOffBytes(voice.note));
+        }
+    }
+
+    // Called after switching between preview and coil: whatever is still sounding on the previous
+    // output ends immediately, rather than only once the key is released.
+    private silenceOtherOutput() {
+        for (const [key, voice] of [...this.soundingVoices]) {
+            if (voice.preview !== this.state.previewMode) {
+                this.endVoice(key);
+            }
+        }
+        if (this.state.previewMode) {
+            // A slide in progress would otherwise leave the coil's pitch bent
+            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, pitchBendBytes(0));
         }
     }
 
@@ -1074,6 +1115,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             return;
         }
         const bpm = Math.max(BPM_MIN, Math.min(BPM_MAX, this.state.bpm));
+        this.stopMidiPlayback();
         // The recorder runs its own beat, starting with the count-in. The regular metronome would
         // be clicking out of phase with it.
         this.setMetronomeEnabled(false);
@@ -1099,10 +1141,47 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         this.setState({midiRecordCountIn: undefined, midiRecording: false});
         if (recording) {
             this.waitingForSavedRecording = true;
+            this.setState({lastMidiRecording: recording});
             processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveRecording, recording);
         } else {
             this.setState({midiRecordStatus: 'Nothing was played, no file saved'});
         }
+    }
+
+    // Plays on whichever output is currently selected, just like playing it by hand would.
+    private startMidiPlayback() {
+        const recording = this.state.lastMidiRecording;
+        if (!recording || this.midiRecorder || this.interactionBlocked()) {
+            return;
+        }
+        this.stopMidiPlayback();
+        const msPerTick = 60000 / recording.bpm / recording.division;
+        for (const {note, tick, type} of recording.events) {
+            this.midiPlaybackTimeouts.push(setTimeout(() => {
+                if (type === 'on') {
+                    this.playNote(`recording-${note}`, note, false);
+                } else {
+                    this.stopNote(`recording-${note}`, note, false);
+                }
+            }, tick * msPerTick));
+        }
+        const lastTick = recording.events[recording.events.length - 1].tick;
+        this.midiPlaybackTimeouts.push(setTimeout(() => this.stopMidiPlayback(), lastTick * msPerTick + 1));
+        this.setState({playingMidiRecording: true});
+    }
+
+    private stopMidiPlayback() {
+        if (this.midiPlaybackTimeouts.length === 0) {
+            return;
+        }
+        this.midiPlaybackTimeouts.forEach((t) => clearTimeout(t));
+        this.midiPlaybackTimeouts = [];
+        for (const key of [...this.soundingVoices.keys()]) {
+            if (key.startsWith('recording-')) {
+                this.endVoice(key);
+            }
+        }
+        this.setState({playingMidiRecording: false});
     }
 
     // --- Autonomous mode -----------------------------------------------------------------------
@@ -1744,6 +1823,17 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 >
                     {recording ? '⏹ Stop & save' : '⏺ Record'}
                 </button>
+                {this.state.lastMidiRecording && <button
+                    type={'button'}
+                    id={'piano-midi-record-play'}
+                    className={'btn btn-secondary btn-sm'}
+                    title={'Plays the last recording, locally or on the coil depending on the preview switch'}
+                    disabled={recording || (!this.state.playingMidiRecording && this.interactionBlocked())}
+                    onClick={() => this.state.playingMidiRecording ? this.stopMidiPlayback() : this.startMidiPlayback()}
+                >
+                    {this.state.playingMidiRecording ? <StopFill/> : <PlayFill/>}
+                    {this.state.playingMidiRecording ? ' Stop' : ' Play'}
+                </button>}
                 {this.state.midiRecordCountIn !== undefined &&
                     <span className={'tt-piano-count-in'}>{this.state.midiRecordCountIn}</span>}
                 <span className={'tt-piano-hint'} id={'piano-midi-record-status'}>{status}</span>
