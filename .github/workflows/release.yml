@@ -86,7 +86,8 @@ jobs:
       - name: Generate changelog
         if: env.release == 'true'
         run: |
-          PREV_TAG=$(git describe --tags --match "flux-v*" --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || echo "")
+          PREV_TAG=$(git describe --tags --match "flux-v*" --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null \
+            || git describe --tags --match "v*" --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || echo "")
           echo "## Changes" > changelog.md
           echo "" >> changelog.md
           if [ -n "$PREV_TAG" ]; then
