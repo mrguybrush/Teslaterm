@@ -189,6 +189,29 @@ export function saveSimplifiedVariant(originalFilename: string, algorithm: strin
     return filename;
 }
 
+export function saveRecordedMidi(name: string, bytes: Uint8Array): string {
+    ensureDir();
+    let base = name.trim()
+        .replace(/\.midi?$/i, "")
+        .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+        // Windows doesn't support names ending with these
+        .replace(/[. ]+$/, "")
+        .slice(0, 150) || "recording";
+    // Device names reserved by Windows, regardless of extension
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base)) {
+        base = "_" + base;
+    }
+    let filename = `${base}.mid`;
+    for (let counter = 1; fs.existsSync(getMidiFilePath(filename)); counter++) {
+        filename = `${base}_${counter}.mid`;
+    }
+    fs.writeFileSync(getMidiFilePath(filename), bytes, {flag: "wx"});
+    const index = readLibraryIndex();
+    analyzeAndCache(filename, index);
+    writeLibraryIndex(index);
+    return filename;
+}
+
 export function deleteMidiFile(filename: string) {
     try {
         fs.unlinkSync(getMidiFilePath(filename));

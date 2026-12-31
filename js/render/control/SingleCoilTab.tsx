@@ -164,6 +164,8 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                         {bottomPanel === BottomPanelMode.video &&
                             <VideoPanel config={this.props.config} coil={this.props.coil}/>}
                         <PianoPanel
+                            coil={this.props.coil}
+                            multicoil={this.props.level === 'single-coil'}
                             disabled={!this.props.allowInteraction}
                             active={this.state.pianoActive}
                             setActive={(pianoActive) => this.setState({pianoActive})}

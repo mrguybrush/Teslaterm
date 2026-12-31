@@ -1,13 +1,20 @@
 import React from "react";
 import {Form} from "react-bootstrap";
 import {PlayFill, StopFill} from "react-bootstrap-icons";
+import {CoilID} from "../../common/constants";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
+import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {AutonomousPreset} from "../../common/UIConfig";
 import {CoilSynth} from "../audio/CoilSynth";
 import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
+import {PianoMidiRecorder} from "./PianoMidiRecorder";
+import {clearPianoNoteHandler, setPianoNoteHandler} from "./PianoMidiInput";
 
 export interface PianoPanelProps {
+    coil: CoilID;
+    // Whether this is one of multiple connected coils.
+    multicoil: boolean;
     disabled: boolean;
     // Whether the keyboard listeners should be active at all - once turned on here, it keeps
     // working even after switching to a different bottom tab.
@@ -262,6 +269,13 @@ interface PianoPanelState {
     // mid-typing for a new one.
     autonomousPresetName: string;
     newAutonomousPresetName: string;
+    // MIDI Record: writes what is played to a file in the MIDI library.
+    midiRecording: boolean;
+    // 1 to 4 while counting in, undefined once the actual recording is running
+    midiRecordCountIn?: number;
+    midiRecordName: string;
+    midiRecordMetronome: boolean;
+    midiRecordStatus: string;
 }
 
 // Natural note letters mapped to their pitch class in the same octave the normal keyboard layout
@@ -340,6 +354,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     // click), and kept updated on every subsequent event so the last one - normally a release -
     // marks where the loop should end.
     private firstLayerLastEventTime?: number;
+    private midiRecorder?: PianoMidiRecorder;
+    private waitingForSavedRecording = false;
     // Tracked live (not just at press time) so an already-running arpeggio switches between
     // major/minor as soon as AltGr is pressed or released, instead of only at the initial press.
     private altGrHeld = false;
@@ -404,6 +420,10 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             metronomeEnabled: false,
             metronomeFlash: false,
             metronomeSoundEnabled: false,
+            midiRecordMetronome: true,
+            midiRecordName: '',
+            midiRecordStatus: '',
+            midiRecording: false,
             newAutonomousPresetName: '',
             previewMode: true,
             pressedBaseNotes: new Set(),
@@ -426,6 +446,17 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         if (this.state.previewMode) {
             this.synth.prewarm();
         }
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved, (result) => {
+            // With multiple coils there are multiple piano panels, only one of which was recording
+            if (this.waitingForSavedRecording) {
+                this.waitingForSavedRecording = false;
+                this.setState({
+                    midiRecordStatus: result.filename
+                        ? `Saved to the MIDI playlist archive as "${result.filename}"`
+                        : `Saving failed: ${result.error}`,
+                });
+            }
+        });
         // Widen the pitch bend range once so slides can cover more than +-2 semitones.
         processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x65, 0x00));
         processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x64, 0x00));
@@ -462,6 +493,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         this.synth.stopAll();
         this.stopMetronome();
         this.stopAutonomous();
+        this.stopMidiRecording();
         if (this.loopRecording) {
             this.finishRecordingLayer();
         }
@@ -474,11 +506,13 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private attachListeners() {
         window.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('keyup', this.onKeyUp);
+        setPianoNoteHandler(this.props.coil, this.onExternalNote);
     }
 
     private detachListeners() {
         window.removeEventListener('keydown', this.onKeyDown);
         window.removeEventListener('keyup', this.onKeyUp);
+        clearPianoNoteHandler(this.props.coil, this.onExternalNote);
     }
 
     private releaseAll() {
@@ -501,6 +535,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private playNote(key: string, note: number, live: boolean = true) {
         if (live) {
             this.recordLoopEvent(note, true);
+            this.midiRecorder?.recordNote(note, true);
         }
         if (this.state.previewMode) {
             this.synth.noteOn(key, note);
@@ -512,6 +547,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private stopNote(key: string, note: number, live: boolean = true) {
         if (live) {
             this.recordLoopEvent(note, false);
+            this.midiRecorder?.recordNote(note, false);
         }
         if (this.state.previewMode) {
             this.synth.noteOff(key);
@@ -574,6 +610,24 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         if (note !== undefined) {
             this.release(note);
         }
+    };
+
+    // Notes from an external MIDI keyboard, see PianoMidiInput.
+    private readonly onExternalNote = (note: number, on: boolean): boolean => {
+        if (!on && this.state.pressedBaseNotes.has(note)) {
+            this.release(note);
+            return true;
+        }
+        // The piano always plays on all coils, but with multiple coils each MIDI keyboard is
+        // assigned to one specific coil. So only the preview may take over its notes there.
+        if (this.props.multicoil && !this.state.previewMode) {
+            this.midiRecorder?.recordNote(note, on);
+            return false;
+        }
+        if (on) {
+            this.press(note);
+        }
+        return true;
     };
 
     // Preview mode never touches the coil, so it should keep working even while a coil connection
@@ -1010,6 +1064,44 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private playMetronomeClick() {
         if (this.state.metronomeSoundEnabled) {
             this.synth.click(this.metronomeBeatIndex === 0);
+        }
+    }
+
+    // --- MIDI Record ----------------------------------------------------------------------------
+
+    private startMidiRecording() {
+        if (this.midiRecorder || !this.state.midiRecordName.trim()) {
+            return;
+        }
+        const bpm = Math.max(BPM_MIN, Math.min(BPM_MAX, this.state.bpm));
+        // The recorder runs its own beat, starting with the count-in. The regular metronome would
+        // be clicking out of phase with it.
+        this.setMetronomeEnabled(false);
+        this.props.setActive(true);
+        this.setState({bpm, midiRecording: true, midiRecordStatus: ''});
+        this.midiRecorder = new PianoMidiRecorder(bpm, this.state.beatsPerBar, {
+            onBeat: (count, accent) => {
+                this.setState({midiRecordCountIn: count});
+                // The count-in is always audible, the metronome afterwards is optional
+                if (count !== undefined || this.state.midiRecordMetronome) {
+                    this.synth.click(accent);
+                }
+            },
+        });
+    }
+
+    private stopMidiRecording() {
+        if (!this.midiRecorder) {
+            return;
+        }
+        const recording = this.midiRecorder.finish(this.state.midiRecordName);
+        this.midiRecorder = undefined;
+        this.setState({midiRecordCountIn: undefined, midiRecording: false});
+        if (recording) {
+            this.waitingForSavedRecording = true;
+            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveRecording, recording);
+        } else {
+            this.setState({midiRecordStatus: 'Nothing was played, no file saved'});
         }
     }
 
@@ -1465,6 +1557,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                         type={'number'}
                         size={'sm'}
                         style={{width: '5em'}}
+                        disabled={this.state.midiRecording}
                         value={this.state.bpm || ''}
                         onChange={(ev) => this.onBpmInput(ev.target.value)}
                         onBlur={() => this.setBpm(this.state.bpm)}
@@ -1473,6 +1566,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <button
                         type={'button'}
                         className={'btn btn-secondary btn-sm'}
+                        disabled={this.state.midiRecording}
                         onClick={() => this.tap()}
                     >
                         Tap
@@ -1484,6 +1578,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Check
                         type={'switch'}
                         id={'piano-metronome'}
+                        disabled={this.state.midiRecording}
                         label={'Metronome'}
                         checked={this.state.metronomeEnabled}
                         onChange={(ev) => this.setMetronomeEnabled(ev.target.checked)}
@@ -1589,6 +1684,69 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     checked={this.state.absoluteChordKeys}
                     onChange={(ev) => this.setState({absoluteChordKeys: ev.target.checked})}
                 />
+            </div>
+        </div>;
+    }
+
+    private makeMidiRecordSection(): React.ReactNode {
+        const recording = this.state.midiRecording;
+        const hasName = this.state.midiRecordName.trim().length > 0;
+        const status = (() => {
+            if (!recording) {
+                return this.state.midiRecordStatus || (hasName ? '' : 'Enter a file name to record');
+            } else if (this.state.midiRecordCountIn !== undefined) {
+                return 'Count-in...';
+            } else {
+                return 'Recording - play now';
+            }
+        })();
+        return <div className={'tt-piano-loop-station'}>
+            <div className={'tt-piano-loop-station-bar'}>
+                <span>MIDI Record</span>
+                <Form.Control
+                    type={'text'}
+                    size={'sm'}
+                    id={'piano-midi-record-name'}
+                    style={{width: '14em'}}
+                    placeholder={'File name'}
+                    maxLength={100}
+                    disabled={recording}
+                    value={this.state.midiRecordName}
+                    onChange={(ev) => this.setState({midiRecordName: ev.target.value, midiRecordStatus: ''})}
+                />
+                <div className={'tt-piano-transpose'} title={'Tempo of the recording and the count-in'}>
+                    <Form.Control
+                        type={'number'}
+                        size={'sm'}
+                        id={'piano-midi-record-bpm'}
+                        style={{width: '5em'}}
+                        disabled={recording}
+                        value={this.state.bpm || ''}
+                        onChange={(ev) => this.onBpmInput(ev.target.value)}
+                        onBlur={() => this.setBpm(this.state.bpm)}
+                    />
+                    <span>BPM</span>
+                </div>
+                <Form.Check
+                    type={'checkbox'}
+                    id={'piano-midi-record-metronome'}
+                    label={'Metronome while recording'}
+                    title={'The 4-beat count-in is always audible. Clicks are never sent to the coil.'}
+                    checked={this.state.midiRecordMetronome}
+                    onChange={(ev) => this.setState({midiRecordMetronome: ev.target.checked})}
+                />
+                <button
+                    type={'button'}
+                    id={'piano-midi-record-button'}
+                    className={'btn btn-sm ' + (recording ? 'btn-danger' : 'btn-secondary')}
+                    disabled={!recording && !hasName}
+                    onClick={() => recording ? this.stopMidiRecording() : this.startMidiRecording()}
+                >
+                    {recording ? '⏹ Stop & save' : '⏺ Record'}
+                </button>
+                {this.state.midiRecordCountIn !== undefined &&
+                    <span className={'tt-piano-count-in'}>{this.state.midiRecordCountIn}</span>}
+                <span className={'tt-piano-hint'} id={'piano-midi-record-status'}>{status}</span>
             </div>
         </div>;
     }
@@ -1810,6 +1968,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         const blackByIndex = new Map(BLACK_KEYS.map((b) => [b.afterWhiteIndex, b]));
         return <div className={'tt-piano-panel'}>
             {this.makeControls()}
+            {this.makeMidiRecordSection()}
             {this.makeLoopStation()}
             {this.makeAutonomousSection()}
             <div className={'tt-piano-keyboard'}>

@@ -2,7 +2,7 @@ import {dialog} from "electron";
 import * as fs from "fs";
 import {DroppedFile, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
-import {MidiSimplifyAlgorithm} from "../../common/MidiPlaylistTypes";
+import {MidiRecording, MidiSimplifyAlgorithm} from "../../common/MidiPlaylistTypes";
 import {
     deleteMidiFile,
     deleteSavedPlaylist,
@@ -13,11 +13,12 @@ import {
     listSavedPlaylists,
     loadSavedPlaylist,
     savePlaylistAs,
+    saveRecordedMidi,
     saveSimplifiedVariant,
     setPlaylist,
 } from "../media/MidiLibrary";
 import {loadMediaFile, media_state, onSongEnded} from "../media/media_player";
-import {simplifyMidiFile} from "../media/MidiSimplify";
+import {buildStandardMidiFile, simplifyMidiFile} from "../media/MidiSimplify";
 import {transposeMidiFile} from "../media/MidiTranspose";
 import {
     getMidiPlayerState,
@@ -100,6 +101,10 @@ export class MidiPlaylistIPC {
         processIPC.onAsync(
             IPC_CONSTANTS_TO_MAIN.midiPlaylist.transposeFile,
             ({filename, semitones}) => this.transposeFile(filename, semitones),
+        );
+        processIPC.on(
+            IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveRecording,
+            (recording) => this.saveRecording(recording),
         );
         onSongEnded(() => this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.songEnded, undefined));
     }
@@ -200,6 +205,20 @@ export class MidiPlaylistIPC {
         const simplified = simplifyMidiFile(new Uint8Array(bytes), algorithm);
         saveSimplifiedVariant(filename, algorithm, simplified);
         this.sendLibrary();
+    }
+
+    private saveRecording(recording: MidiRecording) {
+        const resultChannel = IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved;
+        try {
+            const microsecondsPerQuarter = Math.round(60000000 / recording.bpm);
+            const bytes = buildStandardMidiFile(recording.events, recording.division, microsecondsPerQuarter);
+            const filename = saveRecordedMidi(recording.name, bytes);
+            this.processIPC.send(resultChannel, {filename});
+            this.sendLibrary();
+        } catch (e) {
+            console.error("Saving MIDI recording:", e);
+            this.processIPC.send(resultChannel, {error: String(e)});
+        }
     }
 
     private async transposeFile(filename: string, semitones: number) {

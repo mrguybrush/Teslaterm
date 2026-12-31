@@ -2,7 +2,13 @@ import {CoilID, coilSuffix, UD3AlarmLevel} from "./constants";
 import {FlightSessionInfo, InitialFRState, ParsedEvent} from "./FlightRecorderTypes";
 import {MediaFileType, PlayerActivity} from './MediaTypes';
 import {MidiEqState} from "./MidiEqualizer";
-import {MidiLibraryEntry, MidiPlaylistEntry, MidiPlayerState, MidiPreviewFile} from "./MidiPlaylistTypes";
+import {
+    MidiLibraryEntry,
+    MidiPlayerState,
+    MidiPlaylistEntry,
+    MidiPreviewFile,
+    MidiRecordingResult,
+} from "./MidiPlaylistTypes";
 import {AllFaders, MixerLayer} from "./MixerTypes";
 import {SingleConnectionOptions} from "./SingleConnectionOptions";
 import {TTConfig} from "./TTConfig";
@@ -49,6 +55,7 @@ export const IPC_CONSTANTS_TO_RENDERER = {
         playerState: makeKey<MidiPlayerState>('midi-playlist-player-state'),
         playlist: makeKey<MidiPlaylistEntry[]>('midi-playlist-playlist'),
         previewFile: makeKey<MidiPreviewFile>('midi-playlist-preview-file'),
+        recordingSaved: makeKey<MidiRecordingResult>('midi-playlist-recording-saved'),
         savedPlaylists: makeKey<string[]>('midi-playlist-saved-list'),
         songEnded: makeKey<undefined>('midi-playlist-song-ended'),
     },

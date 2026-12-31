@@ -115,7 +115,7 @@ function numberToBytes(value: number, byteCount: number): number[] {
 
 // Emits a minimal Standard MIDI File (format 0, single track) - just enough structure to carry a
 // tempo and a note-on/off sequence. No writer library is depended on for this.
-function buildStandardMidiFile(notes: OutputNote[], division: number, microsecondsPerQuarter: number): Uint8Array {
+export function buildStandardMidiFile(notes: OutputNote[], division: number, microsecondsPerQuarter: number): Uint8Array {
     const trackBytes: number[] = [];
     trackBytes.push(...encodeVarLen(0), 0xff, 0x51, 0x03, ...numberToBytes(microsecondsPerQuarter, 3));
 

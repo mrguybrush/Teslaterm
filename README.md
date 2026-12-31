@@ -37,7 +37,10 @@ Nach dem Verbinden stehen unten mehrere Tabs zur Verfügung:
 - **Terminal** – klassische Kommandozeile zur UD3
 - **MIDI Playlist** – MIDI-Dateien importieren und automatisch nacheinander abspielen
 - **Piano** – virtuelle Klaviatur (Maus oder Computertastatur), mit Transpose, Oktavierer, Slide Time
-  (Portamento) und Arpeggio (Dur/Moll per AltGr), zentrales Tempo per BPM-Feld oder Tap-Button
+  (Portamento) und Arpeggio (Dur/Moll per AltGr), zentrales Tempo per BPM-Feld oder Tap-Button. Ein
+  im Verbindungsfenster gewähltes MIDI-Keyboard spielt bei "Piano active" ebenfalls hierüber (auch in
+  der lokalen Vorschau). Mit **MIDI Record** lässt sich das Gespielte nach vier Einzählern aufnehmen,
+  wahlweise mit Metronom, und unter eigenem Dateinamen im MIDI-Archiv speichern
 - **Frequency** – Live-Darstellung der Resonanzfrequenz als Mini-Oszilloskop
 - **Debug** – rohe Telemetrie- und Konfigurationswerte der Firmware zur Fehlersuche
 

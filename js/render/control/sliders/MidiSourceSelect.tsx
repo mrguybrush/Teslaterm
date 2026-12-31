@@ -6,10 +6,15 @@ import {IPC_CONSTANTS_TO_RENDERER} from "../../../common/IPCConstantsToRenderer"
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
 import {TTDropdown} from "../../TTDropdown";
+import {makePianoMidiRouter} from "../PianoMidiInput";
+import {findPreferredMidiInput, setPreferredMidiInput} from "./MidiInputPreference";
 import MIDIInput = WebMidi.MIDIInput;
 
 export interface MidiSelectProps {
     coil?: CoilID;
+    // Start with the input picked on the connect screen. Only for single-coil connections: with
+    // multiple coils it would be ambiguous which of them the one picked device should play on.
+    usePreferredInput?: boolean;
 }
 
 // A fake "device" offered only while testing via the coil simulation feature (Settings ->
@@ -73,9 +78,12 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
         const items: ReactElement[] = [
             <Dropdown.Item
                 as={Button}
-                onClick={() => this.setState((state) => {
-                    return {currentInput: this.selectInput(state, undefined)};
-                })}
+                onClick={() => {
+                    this.rememberInput(undefined);
+                    this.setState((state) => {
+                        return {currentInput: this.selectInput(state, undefined)};
+                    });
+                }}
                 key={'none'}
             >
                 None
@@ -96,9 +104,12 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
             for (const input of this.state.access.inputs.values()) {
                 items.push(<Dropdown.Item
                     as={Button}
-                    onClick={() => this.setState((state) => {
-                        return {currentInput: this.selectInput(state, input)};
-                    })}
+                    onClick={() => {
+                        this.rememberInput(input);
+                        this.setState((state) => {
+                            return {currentInput: this.selectInput(state, input)};
+                        });
+                    }}
                     key={input.name}
                 >
                     {input.name}
@@ -124,8 +135,28 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
 
     private async setupMidiAccess() {
         const access = await navigator.requestMIDIAccess();
-        this.setState({access});
-        access.onstatechange = () => this.forceUpdate();
+        this.setState({access}, () => this.selectPreferredInput());
+        access.onstatechange = () => {
+            this.selectPreferredInput();
+            this.forceUpdate();
+        };
+    }
+
+    private rememberInput(input?: MIDIInput) {
+        if (this.props.usePreferredInput) {
+            setPreferredMidiInput(input);
+        }
+    }
+
+    // Also called when devices are plugged in later, but never replaces an already active input.
+    private selectPreferredInput() {
+        if (!this.props.usePreferredInput || !this.state.access || this.state.currentInput) {
+            return;
+        }
+        const input = findPreferredMidiInput(this.state.access);
+        if (input) {
+            this.setState({currentInput: this.selectInput(this.state, input)});
+        }
     }
 
     private selectInput(oldState: MidiSelectState, newInput?: SelectableInput): SelectableInput {
@@ -139,7 +170,11 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
             const channel = this.props.coil !== undefined
                 ? getToMainIPCPerCoil(this.props.coil).midiMessage
                 : IPC_CONSTANTS_TO_MAIN.midiMessage;
-            newInput.onmidimessage = (msg) => processIPC.send(channel, msg.data);
+            const sendToCoil = (data: Uint8Array) => processIPC.send(channel, data);
+            const handleData = this.props.coil !== undefined
+                ? makePianoMidiRouter(this.props.coil, sendToCoil)
+                : sendToCoil;
+            newInput.onmidimessage = (msg) => handleData(msg.data);
             if (newInput instanceof SimulatedMidiInput) {
                 newInput.start();
             }

@@ -1,5 +1,9 @@
 import {EqPoint} from "./MidiEqualizer";
-import {MidiPlaylistEntry, MidiSimplifyAlgorithm} from "./MidiPlaylistTypes";
+import {
+    MidiPlaylistEntry,
+    MidiRecording,
+    MidiSimplifyAlgorithm,
+} from "./MidiPlaylistTypes";
 import {MixerLayer, VolumeKey, VolumeUpdate} from "./MixerTypes";
 import {MultiConnectionOptions, SingleConnectionOptions} from './SingleConnectionOptions';
 import {AutonomousPreset} from "./UIConfig";
@@ -76,6 +80,7 @@ export const IPC_CONSTANTS_TO_MAIN = {
         requestPreviewFile: makeKey<string>('midi-playlist-request-preview-file'),
         requestSavedPlaylists: makeKey<undefined>('midi-playlist-request-saved'),
         resume: makeKey<undefined>('midi-playlist-resume'),
+        saveRecording: makeKey<MidiRecording>('midi-playlist-save-recording'),
         savePlaylistAs: makeKey<string>('midi-playlist-save-as'),
         seek: makeKey<number>('midi-playlist-seek'),
         setInPoint: makeKey<number>('midi-playlist-set-in-point'),

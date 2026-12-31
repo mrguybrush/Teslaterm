@@ -50,3 +50,24 @@ export interface MidiPreviewFile {
 // - dominant-track: keep only the single track with the most notes, collapsing any remaining
 //   chords within it to their top note.
 export type MidiSimplifyAlgorithm = 'melody-top' | 'melody-bottom' | 'dominant-track';
+
+export interface RecordedMidiEvent {
+    tick: number;
+    type: 'on' | 'off';
+    note: number;
+}
+
+// A recording made with the piano, to be saved to the MIDI library.
+export interface MidiRecording {
+    name: string;
+    bpm: number;
+    // Ticks per beat
+    division: number;
+    events: RecordedMidiEvent[];
+}
+
+export interface MidiRecordingResult {
+    // Can differ from the requested name, e.g. if that already exists
+    filename?: string;
+    error?: string;
+}

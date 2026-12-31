@@ -196,7 +196,10 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 visuallyEnabled={trOn}
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
-            {this.props.enableMIDI && <MidiSourceSelect coil={coil}/>}
+            {this.props.enableMIDI && <MidiSourceSelect
+                coil={coil}
+                usePreferredInput={this.props.level.level === 'combined'}
+            />}
         </div>;
     }
 }
