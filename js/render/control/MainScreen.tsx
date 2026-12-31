@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import React from "react";
-import {Button, ButtonToolbar, Col, Modal, Nav, OverlayTrigger, Row, Tab, Tooltip} from "react-bootstrap";
+import {Button, Modal, Nav, Tab} from "react-bootstrap";
+import {Grid1x2Fill} from "react-bootstrap-icons";
 import {CoilID, coilSuffix} from "../../common/constants";
 import {ConfirmReply, getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
@@ -16,6 +17,7 @@ import {FileUploadIPC} from "../ipc/FileUpload";
 import {processIPC} from "../ipc/IPCProvider";
 import {ScreenWithDrop} from "../ScreenWithDrop";
 import {CentralControlTab} from "./central/CentralControlTab";
+import {getCoilPhase} from "./CoilPhase";
 import {SingleCoilTab} from "./SingleCoilTab";
 import {addToast, getToasts, makeToastRemover, ToastManager, ToastUpdater} from "./ToastManager";
 import {ToastsProps} from "./Toasts";
@@ -76,7 +78,13 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             addToast(this.toastUpdater(), toast, coil);
         });
 
+        window.addEventListener('keydown', this.onKillKey, true);
         processIPC.send(IPC_CONSTANTS_TO_MAIN.requestFullSync, undefined);
+    }
+
+    public componentWillUnmount() {
+        super.componentWillUnmount();
+        window.removeEventListener('keydown', this.onKillKey, true);
     }
 
     public render(): React.ReactNode {
@@ -85,6 +93,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
         } else {
             return <div ref={this.mainDivRef} className={'tt-main-screen'}>
                 {this.renderSingleTab(this.props.coils[0], 'combined')}
+                {this.makeScriptPopup()}
             </div>;
         }
     }
@@ -97,52 +106,45 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
         await FileUploadIPC.uploadFiles(files);
     }
 
+    // Listens in the capture phase so that it works no matter what has the focus - including the
+    // terminal, which would otherwise swallow function keys - and always stops every coil.
+    private readonly onKillKey = (ev: KeyboardEvent) => {
+        if (ev.key === 'F9' || ev.key === 'Pause') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            processIPC.send(IPC_CONSTANTS_TO_MAIN.commands.setAllKillState, true);
+        }
+    };
+
     private renderMultiCoil() {
-        const tabs = this.props.coils.map((coil) => this.renderTabTitle(coil));
-        tabs.unshift(<Nav.Item>
-            <Nav.Link eventKey="control">Control</Nav.Link>
-        </Nav.Item>);
-        const coils = this.props.coils.map((coil) => {
-            return <Tab.Pane eventKey={"coil" + coilSuffix(coil)} style={{
-                height: '100%',
-                overflow: 'hidden',
-            }}>{this.renderSingleTab(coil, 'single-coil')}</Tab.Pane>;
-        });
         return (
             <div ref={this.mainDivRef} className={'tt-main-screen'}>
                 <Tab.Container transition={false} defaultActiveKey={'control'}>
-                    <Col className={'tt-coil-tabs'}>
-                        <Row className={'tt-coil-tab-bar'}>
-                            <ButtonToolbar className="justify-content-between">
-                                <Nav variant={'tabs'}>
-                                    {...tabs}
-                                </Nav>
-                                {this.makeCloseButton()}
-                            </ButtonToolbar>
-                        </Row>
-                        <Row className={'tt-coil-tab-main'}>
-                            <Tab.Content style={{
-                                display: 'flex',
-                                flex: '1 1 auto',
-                                flexDirection: 'column',
-                                overflow: 'hidden',
-                            }}>
-                                <Tab.Pane eventKey="control" style={{
-                                    height: '100%',
-                                    overflow: 'hidden',
-                                }}>
-                                    <CentralControlTab
-                                        coils={this.props.coils.map((c) => this.getCoilStatus(c))}
-                                        ttConfig={this.props.ttConfig}
-                                        config={this.props.config}
-                                        toasts={this.toastsForCoil()}
-                                        setDarkMode={this.props.setDarkMode}
-                                    />
+                    <div className={'fx-multi'}>
+                        <div className={'fx-coil-tabs'}>
+                            <Nav as={'nav'}>
+                                <Nav.Link eventKey={'control'}><Grid1x2Fill/> All coils</Nav.Link>
+                                {this.props.coils.map((coil) => this.renderTabTitle(coil))}
+                            </Nav>
+                            {this.makeCloseButton()}
+                        </div>
+                        <Tab.Content>
+                            <Tab.Pane eventKey={'control'}>
+                                <CentralControlTab
+                                    coils={this.props.coils.map((c) => this.getCoilStatus(c))}
+                                    ttConfig={this.props.ttConfig}
+                                    config={this.props.config}
+                                    toasts={this.toastsForCoil()}
+                                    setDarkMode={this.props.setDarkMode}
+                                />
+                            </Tab.Pane>
+                            {this.props.coils.map((coil) => (
+                                <Tab.Pane eventKey={'coil' + coilSuffix(coil)} key={coil}>
+                                    {this.renderSingleTab(coil, 'single-coil')}
                                 </Tab.Pane>
-                                {...coils}
-                            </Tab.Content>
-                        </Row>
-                    </Col>
+                            ))}
+                        </Tab.Content>
+                    </div>
                     {this.makeScriptPopup()}
                 </Tab.Container>
             </div>
@@ -150,25 +152,13 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
     }
 
     private renderTabTitle(coil: CoilID) {
-        const coilState = this.getCoilStatus(coil);
-        const coilTitle = coilState?.name || 'Unknown UD3';
-        const [color, tooltip] = (() => {
-            if (coilState.connection === ConnectionStatus.IDLE) {
-                return ['blue', 'Connection lost'];
-            } else if (coilState?.ud.killBitSet) {
-                return ['red', 'Killbit set'];
-            } else {
-                return ['green', 'Operational'];
-            }
-        })();
-        const renderTooltip = (props) => <Tooltip {...props}>{tooltip}</Tooltip>;
-        return <Nav.Item>
-            <Nav.Link eventKey={"coil" + coilSuffix(coil)}>
-                <OverlayTrigger placement={'right'} overlay={renderTooltip}>
-                    <div className={'tt-dot'} style={{background: color}}/>
-                </OverlayTrigger> {coilTitle}
-            </Nav.Link>
-        </Nav.Item>;
+        const {connection, name, ud} = this.getCoilStatus(coil);
+        const phase = getCoilPhase(connection, ud);
+        return <Nav.Link eventKey={'coil' + coilSuffix(coil)} key={coil} title={phase.detail}>
+            <span className={'fx-lamp ' + phase.key}/>
+            {name || 'Unknown UD3'}
+            <small>{phase.word}</small>
+        </Nav.Link>;
     }
 
     private onConnectionChange(coil: CoilID, newState: Partial<CoilState>) {
@@ -189,7 +179,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             return <Button
                 variant={"warning"}
                 onClick={() => this.props.coils.forEach(disconnectCoil)}
-            >Disconnect All</Button>;
+            >Disconnect all</Button>;
         } else {
             return <Button variant={"warning"} onClick={this.props.returnToConnect}>Close</Button>;
         }
@@ -208,6 +198,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             connectionStatus={coilStatus.connection}
             config={this.props.config}
             coil={coil}
+            coilName={coilStatus.name}
             ud3State={coilStatus.ud}
             toasts={this.toastsForCoil(coil)}
             level={type}
@@ -228,7 +219,9 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             show={this.state.scriptPopupShown}
             onHide={() => confirm(false)}
         >
-            {this.state.scriptPopup.title && <Modal.Title>{this.state.scriptPopup.title}</Modal.Title>}
+            {this.state.scriptPopup.title && <Modal.Header>
+                <Modal.Title>{this.state.scriptPopup.title}</Modal.Title>
+            </Modal.Header>}
             <Modal.Body>{this.state.scriptPopup.message}</Modal.Body>
             <Modal.Footer>
                 <Button variant={'primary'} onClick={() => confirm(true)}>Confirm</Button>

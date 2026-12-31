@@ -1,23 +1,22 @@
 import React from "react";
-import {Button, ButtonGroup, ButtonToolbar} from "react-bootstrap";
+import {Button} from "react-bootstrap";
+import {FileEarmarkCode, MoonStars, MusicNoteBeamed, Sun} from "react-bootstrap-icons";
 import {CoilID} from "../../../common/constants";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {ConnectionStatus, IPC_CONSTANTS_TO_RENDERER, IUD3State} from "../../../common/IPCConstantsToRenderer";
 import {TTConfig} from "../../../common/TTConfig";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
+import {CoilPhase} from "../CoilPhase";
 import {TabControlLevelBase} from "../SingleCoilTab";
-import {TrPwEditor} from "../sliders/TrPwEditor";
-import {CentralKillbit} from "./CentralKillbit";
 import {CommandsMenuItem} from "./Commands";
-import {Killbit} from "./Killbit";
+import {RecordToggle} from "./RecordToggle";
 import {StartStopMenuItem} from "./StartStopItem";
 
 export interface MenuProps {
-    level: TabControlLevelBase<
-        { coil: CoilID, state: IUD3State },
-        { numCoils: number, numKill: number, numDisconnected: number }
-    >;
+    level: TabControlLevelBase<{ coil: CoilID, state: IUD3State }, {}>;
+    title: string;
+    phase: CoilPhase;
     connectionStatus: ConnectionStatus;
     ttConfig: TTConfig;
     returnToConnect: () => any;
@@ -39,98 +38,78 @@ function getConnectionButtonText(status: ConnectionStatus) {
     }
 }
 
+export function ThemeToggle(props: { darkMode: boolean, setDarkMode: (newVal: boolean) => any }) {
+    const label = `Switch to ${props.darkMode ? 'light' : 'dark'} mode`;
+    return <button
+        type={'button'}
+        className={'fx-icon-btn'}
+        title={label}
+        aria-label={label}
+        onClick={() => props.setDarkMode(!props.darkMode)}
+    >{props.darkMode ? <Sun/> : <MoonStars/>}</button>;
+}
+
 export class MenuBar extends TTComponent<MenuProps, {}> {
     public render(): React.ReactNode {
+        const {level, phase} = this.props;
         const allowInteraction = this.props.connectionStatus === ConnectionStatus.CONNECTED;
-        const killbitElement = (() => {
-            if (this.props.level.level !== 'central-control') {
-                return <Killbit
-                    killbit={this.props.level.state.killBitSet}
+        return <header className={'fx-top'}>
+            <div className={'fx-ident'}>
+                <span className={'fx-lamp ' + phase.key}/>
+                <div style={{minWidth: 0}}>
+                    <div className={'fx-ident-name'} title={this.props.title}>{this.props.title}</div>
+                    <div className={'fx-ident-sub'}>
+                        {this.props.connectionStatus === ConnectionStatus.CONNECTED ? 'Connected' : phase.word}
+                    </div>
+                </div>
+            </div>
+            {level.level !== 'single-coil' && <>
+                <StartStopMenuItem
+                    subject={'media file'}
+                    icon={<MusicNoteBeamed/>}
+                    startKey={IPC_CONSTANTS_TO_MAIN.menu.startMedia}
+                    stopKey={IPC_CONSTANTS_TO_MAIN.menu.stopMedia}
+                    dataKey={IPC_CONSTANTS_TO_RENDERER.menu.setMediaTitle}
                     disabled={!allowInteraction}
-                    coil={this.props.level.coil}
-                />;
-            } else {
-                return <CentralKillbit
-                    numDisconnected={this.props.level.numDisconnected}
-                    numConnectedKilled={this.props.level.numKill}
-                    totalNumCoils={this.props.level.numCoils}
-                />;
-            }
-        })();
-        const coil = this.props.level.level !== 'central-control' ? this.props.level.coil : undefined;
-        return <ButtonToolbar className="justify-content-between">
-            <ButtonGroup>{this.makeMenuItems(allowInteraction)}</ButtonGroup>
-            {coil !== undefined && <TrPwEditor coil={coil} disabled={!allowInteraction}/>}
-            {killbitElement}
+                />
+                <StartStopMenuItem
+                    subject={'script'}
+                    icon={<FileEarmarkCode/>}
+                    startKey={IPC_CONSTANTS_TO_MAIN.script.startScript}
+                    stopKey={IPC_CONSTANTS_TO_MAIN.script.stopScript}
+                    dataKey={IPC_CONSTANTS_TO_RENDERER.menu.setScriptName}
+                    disabled={!allowInteraction}
+                />
+            </>}
+            <div className={'fx-top-spacer'}/>
+            {level.level !== 'central-control' && <>
+                <RecordToggle coil={level.coil} disabled={!allowInteraction}/>
+                <CommandsMenuItem ttConfig={this.props.ttConfig} disabled={!allowInteraction} coil={level.coil}/>
+            </>}
+            {level.level !== 'single-coil' &&
+                <ThemeToggle darkMode={this.props.darkMode} setDarkMode={this.props.setDarkMode}/>}
             {this.makeDisconnectButton()}
-        </ButtonToolbar>;
+        </header>;
     }
 
     private makeDisconnectButton() {
-        if (this.props.level.level === 'central-control') {
-            return <></>;
-        } else if (this.props.level.level !== 'combined' && this.props.connectionStatus === ConnectionStatus.IDLE) {
-            const coilIPC = getToMainIPCPerCoil(this.props.level.coil);
-            return <Button onClick={() => processIPC.send(coilIPC.menu.reconnect, undefined)} variant={'warning'}>
+        const {connectionStatus, level} = this.props;
+        if (level.level === 'central-control') {
+            return undefined;
+        }
+        const coilIPC = getToMainIPCPerCoil(level.coil);
+        if (level.level === 'single-coil' && connectionStatus === ConnectionStatus.IDLE) {
+            return <Button variant={'warning'} onClick={() => processIPC.send(coilIPC.menu.reconnect, undefined)}>
                 Reconnect
             </Button>;
-        } else {
-            const connectionBtnText = getConnectionButtonText(this.props.connectionStatus);
-            return <Button
-                onClick={() => this.onDisconnectButton()}
-                variant={"warning"}
-            >{connectionBtnText}</Button>;
         }
-    }
-
-    private onDisconnectButton() {
-        if (this.props.connectionStatus === ConnectionStatus.IDLE) {
-            this.props.returnToConnect();
-        } else if (this.props.level.level !== 'central-control') {
-            processIPC.send(getToMainIPCPerCoil(this.props.level.coil).menu.disconnect, undefined);
-        }
-    }
-
-    private makeMenuItems(allowInteraction: boolean) {
-        const commandsMenuItem = (
-            <CommandsMenuItem
-                udState={this.props.level.level === 'central-control' ? undefined : this.props.level.state}
-                ttConfig={this.props.ttConfig}
-                disabled={!allowInteraction}
-                level={this.props.level}
-            />
-        );
-        if (this.props.level.level === 'single-coil') {
-            return (
-                <>
-                    {commandsMenuItem}
-                </>
-            );
-        } else {
-            const otherMode = this.props.darkMode ? 'light' : 'dark';
-            return (
-                <>
-                    {commandsMenuItem}
-                    <StartStopMenuItem
-                        startKey={IPC_CONSTANTS_TO_MAIN.menu.startMedia}
-                        stopKey={IPC_CONSTANTS_TO_MAIN.menu.stopMedia}
-                        dataKey={IPC_CONSTANTS_TO_RENDERER.menu.setMediaTitle}
-                        disabled={!allowInteraction}
-                    />
-                    <StartStopMenuItem
-                        startKey={IPC_CONSTANTS_TO_MAIN.script.startScript}
-                        stopKey={IPC_CONSTANTS_TO_MAIN.script.stopScript}
-                        dataKey={IPC_CONSTANTS_TO_RENDERER.menu.setScriptName}
-                        disabled={!allowInteraction}
-                    />
-                    <Button
-                        variant={otherMode}
-                        onClick={() => this.props.setDarkMode(!this.props.darkMode)}
-                    >
-                        Switch to {otherMode} mode
-                    </Button>
-                </>
-            );
-        }
+        return <Button
+            variant={'warning'}
+            onClick={() => connectionStatus === ConnectionStatus.IDLE ?
+                this.props.returnToConnect() :
+                processIPC.send(coilIPC.menu.disconnect, undefined)}
+        >
+            {getConnectionButtonText(connectionStatus)}
+        </Button>;
     }
 }

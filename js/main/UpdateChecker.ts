@@ -7,9 +7,12 @@ import {AvailableVersion, IPC_CONSTANTS_TO_RENDERER} from "../common/IPCConstant
 import {processIPC} from "./ipc/IPCProvider";
 
 // Matches the release CI (.github/workflows/release.yml), which zips the Windows --dir build
-// under exactly this name and attaches it to the GitHub release created for each pushed vX.Y.Z tag.
+// under exactly this name and attaches it to the GitHub release created for each pushed flux-vX.Y.Z
+// tag. Flux may share a repository with classic Teslaterm, so tag prefix and file name are both its
+// own: neither version can ever offer or install the other one as an update.
 const REPO = "mrguybrush/Teslaterm";
-const WINDOWS_ASSET_NAME = "teslaterm-windows.zip";
+const TAG_PREFIX = "flux-v";
+const WINDOWS_ASSET_NAME = "teslaterm-flux-windows.zip";
 // If cmd.exe somehow never reports back after launching the helper, quit anyway rather than
 // leaving the app sitting there forever.
 const HELPER_LAUNCH_TIMEOUT_MS = 10000;
@@ -46,7 +49,7 @@ function reportStatus(
 // helpers below need to follow one.
 function httpGetJson<T>(url: string): Promise<T> {
     return new Promise((resolve, reject) => {
-        https.get(url, {headers: {"User-Agent": "Teslaterm-Updater"}}, (res) => {
+        https.get(url, {headers: {"User-Agent": "TeslaTerm-Flux-Updater"}}, (res) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
                 res.resume();
                 httpGetJson<T>(res.headers.location).then(resolve, reject);
@@ -79,7 +82,7 @@ function httpDownload(
     url: string, destPath: string, expectedSize: number | undefined, onProgress: (percent: number) => void,
 ): Promise<void> {
     return new Promise((resolve, reject) => {
-        https.get(url, {headers: {"User-Agent": "Teslaterm-Updater"}}, (res) => {
+        https.get(url, {headers: {"User-Agent": "TeslaTerm-Flux-Updater"}}, (res) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
                 res.resume();
                 httpDownload(res.headers.location, destPath, expectedSize, onProgress).then(resolve, reject);
@@ -123,7 +126,7 @@ function httpDownload(
 // Simple numeric X.Y.Z compare - good enough for this repo's plain vX.Y.Z tags, no pre-release
 // suffixes to worry about. Returns >0 if a is newer than b, <0 if older, 0 if equal.
 function compareVersions(a: string, b: string): number {
-    const parse = (v: string) => v.replace(/^v/i, "").split(".").map((part) => parseInt(part, 10) || 0);
+    const parse = (v: string) => v.replace(/^(flux-)?v/i, "").split(".").map((part) => parseInt(part, 10) || 0);
     const pa = parse(a);
     const pb = parse(b);
     for (let i = 0; i < Math.max(pa.length, pb.length); ++i) {
@@ -139,11 +142,14 @@ function isNewerVersion(remoteTag: string, currentVersion: string): boolean {
     return compareVersions(remoteTag, currentVersion) > 0;
 }
 
-// Versions before this shipped an auto-updater that didn't actually work (the update helper
-// process got torn down along with the app on Windows instead of surviving to finish the install,
-// fixed in v1.8.15/v1.8.16) - offering them in the version picker would let someone install a
-// build that then has no working way to update itself again afterwards.
-const MIN_SELECTABLE_VERSION = "1.8.16";
+// Newest first, as GitHub returns them. Not releases/latest: that is one release for the whole
+// repository and would usually be a classic Teslaterm one.
+async function listFluxReleases(): Promise<GithubRelease[]> {
+    const releases = await httpGetJson<GithubRelease[]>(
+        `https://api.github.com/repos/${REPO}/releases?per_page=100`,
+    );
+    return releases.filter((r) => r.tag_name.startsWith(TAG_PREFIX));
+}
 
 // The PowerShell script that does the actual work once this app has exited:
 //   1. waits for this process to exit (its files are locked while running) via Wait-Process, which
@@ -172,7 +178,7 @@ function buildUpdateScript(zipPath: string, stagingDir: string, installDir: stri
     return [
         `$log = "${logPath}"`,
         `function Note($m) { "$(Get-Date -Format o)  $m" | Out-File -FilePath $log -Append }`,
-        `Note "helper started (pid $PID), waiting for Teslaterm pid ${process.pid}"`,
+        `Note "helper started (pid $PID), waiting for TeslaTerm Flux pid ${process.pid}"`,
         `Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction SilentlyContinue`,
         // Extra grace period for the OS to release file handles/memory maps after the process is
         // gone from the task list.
@@ -210,8 +216,12 @@ export async function checkForUpdates() {
     }
     try {
         reportStatus("Checking for updates...");
-        const release = await httpGetJson<GithubRelease>(`https://api.github.com/repos/${REPO}/releases/latest`);
+        const [release] = await listFluxReleases();
         const currentVersion = app.getVersion();
+        if (!release) {
+            reportStatus(`No TeslaTerm Flux release has been published yet (this is v${currentVersion}).`);
+            return;
+        }
         if (!isNewerVersion(release.tag_name, currentVersion)) {
             reportStatus(`Already up to date (v${currentVersion}).`);
             return;
@@ -242,14 +252,13 @@ export async function listAvailableVersions() {
         return;
     }
     try {
-        const releases = await httpGetJson<GithubRelease[]>(
-            `https://api.github.com/repos/${REPO}/releases?per_page=100`,
-        );
-        const versions: AvailableVersion[] = releases
+        const versions: AvailableVersion[] = (await listFluxReleases())
             .filter((r) => r.assets.some((a) => a.name === WINDOWS_ASSET_NAME))
-            .filter((r) => compareVersions(r.tag_name, MIN_SELECTABLE_VERSION) >= 0)
             .map((r) => ({name: r.name || r.tag_name, publishedAt: r.published_at || "", tag: r.tag_name}));
         processIPC.send(IPC_CONSTANTS_TO_RENDERER.availableVersions, versions);
+        if (versions.length === 0) {
+            reportStatus("No TeslaTerm Flux release has been published yet.");
+        }
     } catch (e) {
         reportStatus(`Failed to list versions: ${e.message || e}`, true);
     }
@@ -273,18 +282,10 @@ export async function selectVersion(tag: string) {
             reportStatus(`Release ${release.tag_name} has no Windows build attached.`, true);
             return;
         }
-        if (compareVersions(release.tag_name, MIN_SELECTABLE_VERSION) < 0) {
-            reportStatus(
-                `${release.tag_name} predates v${MIN_SELECTABLE_VERSION}, when the auto-updater `
-                + "was fixed - it can't be installed through this picker.",
-                true,
-            );
-            return;
-        }
         pendingRelease = release;
         const currentVersion = app.getVersion();
         const currentTag = currentVersion.replace(/^v/i, "");
-        const releaseVersion = release.tag_name.replace(/^v/i, "");
+        const releaseVersion = release.tag_name.replace(/^(flux-)?v/i, "");
         const action = releaseVersion === currentTag
             ? "Reinstall"
             : isNewerVersion(release.tag_name, currentVersion) ? "Update" : "Downgrade";

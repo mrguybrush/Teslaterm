@@ -6,6 +6,7 @@ import {OscilloscopeTrace, NUM_VERTICAL_DIVS, TraceConfig} from "./Trace";
 const PIXELS_PER_HORIZONTAL_DIV = 100;
 // How close to a line the pointer has to be for that line to be the one being asked about.
 const HOVER_TOLERANCE_PIXELS = 6;
+const ZERO_LINE_COLOR = '#8b9a95';
 
 export interface TraceProps {
     traces: OscilloscopeTrace[];
@@ -57,7 +58,7 @@ class TraceHoverLabel extends React.Component<{}, {info?: HoverInfo}> {
                 transform: flip ? 'translateX(-100%)' : undefined,
             }}
         >
-            <span style={{color: info.color}}>{info.name}</span>{': '}
+            {info.name}{' '}
             {info.value.toFixed(2)} {info.unit}
         </div>;
     }
@@ -143,16 +144,18 @@ export class Traces extends CanvasComponent<TraceProps, {}> {
             ctx.moveTo(x, 0);
             ctx.lineTo(x, height);
         }
-        ctx.stroke();
-        for (let div = 0; div <= NUM_VERTICAL_DIVS; ++div) {
-            ctx.lineWidth = div === NUM_VERTICAL_DIVS ? 3 : 1;
-            ctx.strokeStyle = div === NUM_VERTICAL_DIVS ? 'yellow' : scopeColors.gridLine;
-            ctx.beginPath();
+        for (let div = 1; div < NUM_VERTICAL_DIVS; ++div) {
             ctx.moveTo(0, height * div / NUM_VERTICAL_DIVS);
             ctx.lineTo(width, height * div / NUM_VERTICAL_DIVS);
-            ctx.stroke();
         }
-
+        ctx.stroke();
+        // The zero line, inset by half its width so the lower edge does not cut it off
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = ZERO_LINE_COLOR;
+        ctx.beginPath();
+        ctx.moveTo(0, height - 1);
+        ctx.lineTo(width, height - 1);
+        ctx.stroke();
     }
 
     public static drawTrace(
@@ -160,6 +163,7 @@ export class Traces extends CanvasComponent<TraceProps, {}> {
     ) {
         ctx.strokeStyle = config.wavecolor;
         ctx.lineWidth = scopeColors.lineWidth;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
         const dataOffset = width - (data.length - 1);
         for (let x = width; x >= 0 && x >= dataOffset; --x) {

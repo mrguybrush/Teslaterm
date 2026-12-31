@@ -42,7 +42,7 @@ class FrequencyWaveCanvas extends CanvasComponent<FrequencyWaveProps, {}> {
             : DEFAULT_CYCLES;
 
         ctx.strokeStyle = scopeColors.gridLine;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, midY);
         ctx.lineTo(width, midY);
@@ -62,9 +62,9 @@ class FrequencyWaveCanvas extends CanvasComponent<FrequencyWaveProps, {}> {
         }
         ctx.stroke();
 
-        ctx.fillStyle = this.props.color;
-        ctx.font = 'bold 14px sans-serif';
-        ctx.fillText(this.props.valueText, 8, 18);
+        ctx.fillStyle = '#d6e0dc';
+        ctx.font = '600 20px Bahnschrift, sans-serif';
+        ctx.fillText(this.props.valueText, 16, 30);
     }
 }
 
@@ -108,8 +108,9 @@ export class FrequencyScopePanel extends TTComponent<FrequencyScopePanelProps, F
 
     public render(): React.ReactNode {
         if (!this.state.trace) {
-            return <div className={"tt-freq-panel-empty"}>
-                No frequency channel reported by the connected coil's firmware.
+            return <div className={"fx-empty"}>
+                <b>No frequency channel</b>
+                The connected coil's firmware does not report its resonant frequency.
             </div>;
         }
         const trace = this.state.trace;
@@ -121,7 +122,7 @@ export class FrequencyScopePanel extends TTComponent<FrequencyScopePanelProps, F
             : trace.config.unit === 'kHz' ? lastValue
             : trace.config.unit === 'Hz' ? lastValue / 1000
             : undefined;
-        return <div className={"tt-freq-panel"}>
+        return <div className={"fx-glass fx-glass-panel"}>
             <FrequencyWaveCanvas color={trace.config.wavecolor} valueText={valueText} frequencyKHz={frequencyKHz}/>
         </div>;
     }

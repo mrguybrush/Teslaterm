@@ -4,21 +4,23 @@ import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCCon
 import {getToRenderIPCPerCoil, ISliderState, IUD3State} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
-import {CommandButtons} from "../menu/CommandButtons";
+import {CoilPhase} from "../CoilPhase";
+import {PowerPanel} from "../PowerPanel";
 import {TabControlLevelBase} from "../SingleCoilTab";
 import {MidiSourceSelect} from "./MidiSourceSelect";
 import {OntimeSlider} from './OntimeSlider';
 import {SimpleSlider} from './SimpleSlider';
+import {TrPwEditor} from './TrPwEditor';
 
 export interface SlidersProps {
     disabled: boolean;
     enableMIDI: boolean;
+    phase: CoilPhase;
     level: TabControlLevelBase<{ coil: CoilID, ud3State: IUD3State }, {}>;
 }
 
 interface SliderUIState extends ISliderState {
     controllingRelativeOntime: boolean;
-    flightRecording: boolean;
 }
 
 export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
@@ -31,7 +33,6 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
             burstOfftime: 0,
             burstOntime: 0,
             controllingRelativeOntime: false,
-            flightRecording: false,
             maxBPS: 1000,
             maxOntime: 400,
             onlyMaxOntimeSettable: false,
@@ -60,7 +61,6 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                         ...sync,
                         burstOntime,
                         controllingRelativeOntime: this.state.controllingRelativeOntime,
-                        flightRecording: this.state.flightRecording,
                     };
                     if (sync.onlyMaxOntimeSettable) {
                         newState.controllingRelativeOntime = false;
@@ -68,11 +68,6 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                     this.setState(newState);
                 },
             );
-            this.addIPCListener(
-                getToRenderIPCPerCoil(coil).flightRecorderActive,
-                (flightRecording) => this.setState({flightRecording}),
-            );
-            processIPC.send(getToMainIPCPerCoil(coil).flightRecorder.requestState, undefined);
         }
     }
 
@@ -130,15 +125,15 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 disabled={this.props.disabled}
             />;
         }
-        return <div className={'tt-sliders-container'}>
-            <CommandButtons
+        return <aside className={'fx-rail'}>
+            <PowerPanel
                 level={this.props.level}
+                phase={this.props.phase}
                 udState={udState}
                 disabled={this.props.disabled}
-                size={'lg'}
-                showKill={true}
                 onDischarge={coilIPC ? startDischarge : undefined}
             />
+            <section className={'fx-card fx-params'} aria-label={'Parameters'}>
             <OntimeSlider
                 max={this.state.maxOntime}
                 valueAbsolute={this.state.ontimeAbs}
@@ -150,15 +145,10 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 controllingRelative={this.state.controllingRelativeOntime}
                 setControllingRelative={b => this.setState({controllingRelativeOntime: b})}
                 level={this.props.level}
-                flightRecording={this.state.flightRecording}
-                setFlightRecording={coilIPC && ((recording) => processIPC.send(
-                    recording ? coilIPC.flightRecorder.startRecording : coilIPC.flightRecorder.stopRecording,
-                    undefined,
-                ))}
             />
             <SimpleSlider
-                title={'BPS'}
-                unit={'/ second'}
+                title={'Breaks per second'}
+                unit={'BPS'}
                 value={this.state.bps}
                 min={20}
                 max={this.state.maxBPS}
@@ -171,7 +161,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
             />
             {volumeSlider}
             <SimpleSlider
-                title={'Burst Ontime'}
+                title={'Burst on'}
                 unit={'ms'}
                 value={this.state.burstOntime}
                 min={0}
@@ -184,7 +174,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
             <SimpleSlider
-                title={'Burst Offtime'}
+                title={'Burst off'}
                 unit={'ms'}
                 value={this.state.burstOfftime}
                 min={0}
@@ -196,10 +186,13 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 visuallyEnabled={trOn}
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
-            {this.props.enableMIDI && <MidiSourceSelect
-                coil={coil}
-                usePreferredInput={this.props.level.level === 'combined'}
-            />}
-        </div>;
+                {this.props.enableMIDI && <MidiSourceSelect
+                    label={'MIDI input'}
+                    coil={coil}
+                    usePreferredInput={this.props.level.level === 'combined'}
+                />}
+                {coil !== undefined && <TrPwEditor coil={coil} disabled={this.props.disabled}/>}
+            </section>
+        </aside>;
     }
 }

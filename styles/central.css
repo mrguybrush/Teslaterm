@@ -1,0 +1,80 @@
+/* Overview of all coils and the mixer below it. */
+.fx-central { display: grid; grid-template-rows: auto minmax(270px, 1fr); gap: 10px; min-width: 0; min-height: 0; }
+.fx-central:has(.fx-central-midi) { grid-template-rows: auto auto minmax(270px, 1fr); }
+.fx-overview { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-height: 48vh; overflow-y: auto; }
+.fx-overview-coils { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; width: 100%; }
+.fx-overview-coil { padding: 12px 14px; border-radius: var(--r-m); background: var(--raise); }
+.fx-overview-coil header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.fx-overview-coil h3 { flex: 1 1 auto; overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fx-overview-coil p { margin: 14px 0; font-size: 13px; }
+.fx-overview-dials { display: flex; flex-wrap: wrap; gap: 4px; }
+.fx-overview-dials .tt-gauge { width: 128px; height: 124px; }
+.fx-central-midi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.fx-central-midi .fx-rail-block { padding: 0; border: 0; }
+.fx-check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 18px; }
+
+.fx-mixer { display: grid; grid-template: minmax(0, 1fr) / 148px minmax(0, 1fr) auto; gap: 16px; min-height: 0; }
+.fx-mixer-layers { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.fx-mixer-layers button {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: var(--r-s);
+    overflow: hidden;
+    background: transparent;
+    color: var(--ink-2);
+    font: 500 15px/1.2 var(--font-inst);
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.fx-mixer-layers button:hover { background: var(--raise); color: var(--ink); }
+.fx-mixer-layers button[aria-pressed=true] { background: var(--copper-soft); color: var(--copper); }
+.fx-mixer-strips { display: flex; gap: 4px; min-width: 0; min-height: 0; overflow-x: auto; }
+.fx-mixer-master { padding-left: 16px; border-left: 1px solid var(--line); }
+.fx-strip { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 0 0 auto; width: 108px; height: 100%; padding: 8px 6px; border-radius: var(--r-m); }
+/* Leaves the space of the mute buttons, so that all faders are the same length */
+.fx-mixer-master .fx-strip { padding-bottom: 46px; }
+.fx-strip:hover { background: var(--raise); }
+.fx-strip-value { font: 600 20px/1 var(--font-inst); font-variant-numeric: tabular-nums; }
+.fx-strip-title { max-width: 100%; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.fx-strip .btn, .fx-strip .form-select { width: 100%; }
+.fx-fader {
+    --t: 20px;
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1 1 0;
+    min-height: 90px;
+    width: 42px;
+    margin: 0;
+    background: transparent;
+    direction: rtl;
+    writing-mode: vertical-lr;
+    cursor: pointer;
+}
+.fx-fader::-webkit-slider-runnable-track {
+    width: 8px;
+    height: 100%;
+    margin: 0 auto;
+    border-radius: 3px;
+    background:
+        repeating-linear-gradient(0deg, var(--copper-hi) 0 1px, var(--copper-fill) 1px 3px, var(--copper-lo) 3px 4px)
+        0 100% / 100% calc(var(--fill, 0) * (100% - var(--t)) + var(--t) / 2) no-repeat,
+        var(--raise-2);
+}
+.fx-fader::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 38px;
+    height: var(--t);
+    margin-left: -15px;
+    border-radius: 4px;
+    background: linear-gradient(#5c6663, #5c6663) center / 26px 2px no-repeat, linear-gradient(#fdfefe, #b9c3bf 50%, #8d9994);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
+.fx-fader:disabled { opacity: .35; cursor: not-allowed; }
+.fx-songs { margin: 0; padding: 0; overflow-y: auto; list-style: none; counter-reset: song; }
+.fx-songs li { display: flex; align-items: center; gap: 14px; padding: 6px 10px; border-bottom: 1px solid var(--line); counter-increment: song; }
+.fx-songs li::before { content: counter(song); width: 2ch; color: var(--ink-3); font-family: var(--font-inst); text-align: right; }
+.fx-songs li span { flex: 1 1 auto; }
+.fx-songs li[aria-current=true] { background: var(--copper-soft); color: var(--copper); }

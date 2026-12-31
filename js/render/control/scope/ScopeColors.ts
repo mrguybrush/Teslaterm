@@ -1,4 +1,4 @@
-import {DEFAULT_TRACE_COLORS} from "../../../common/ScopePalette";
+import {DEFAULT_SCOPE_BACKGROUND, DEFAULT_SCOPE_GRID_LINE, DEFAULT_TRACE_COLORS} from "../../../common/ScopePalette";
 
 export interface ScopeColors {
     background: string;
@@ -11,10 +11,8 @@ export interface ScopeColors {
 
 // Re-exported so the existing imports from here keep working; the list itself lives in common
 // because the stored UI config, which overrides it, is written by the main process.
-export {DEFAULT_TRACE_COLORS};
+export {DEFAULT_SCOPE_BACKGROUND, DEFAULT_SCOPE_GRID_LINE, DEFAULT_TRACE_COLORS};
 
-export const DEFAULT_SCOPE_BACKGROUND = "#f0f0f0";
-export const DEFAULT_SCOPE_GRID_LINE = "#bfbfbf";
 export const DEFAULT_SCOPE_LINE_WIDTH = 2;
 
 export let scopeColors: ScopeColors = {

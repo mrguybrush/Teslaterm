@@ -1,11 +1,16 @@
-# Teslaterm (tesla_flight fork)
+# TeslaTerm Flux
 
-Angepasste Teslaterm-Version mit zusätzlichen Features gegenüber dem Original (u.a. Flight Recording,
-MIDI-Playlist, virtuelle Klaviatur, konfigurierbare Scope-Farben, Frequency/Debug-Tabs, editierbarer
-`max_tr_pw`-Parameter).
+Eigenständige Alternative zu TeslaTerm (Fork von `tesla_flight` 1.8.69) mit komplett neuer Oberfläche. Der
+Funktionsumfang ist derselbe, die Steuerung der Spule (Protokoll, Telemetrie, MIDI) ist unverändert übernommen.
+Beide Programme lassen sich nebeneinander verwenden: Flux hat einen eigenen Namen, eigene Einstellungen und einen
+eigenen Update-Kanal (`flux-v*`).
 
-- **Windows-Build (fertig zum Download)**: https://github.com/mrguybrush/Teslaterm/releases
-- **Firmware direkt herunterladen**: https://raw.githubusercontent.com/mrguybrush/UD3/master/firmware-builds/UD3_TQFP.cyacd
+## Starten
+
+```
+npm install
+npm start
+```
 
 ## ⚠️ Firmware-Update ist notwendig
 
@@ -30,19 +35,18 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
 > Falls stattdessen eine USB-Verbindung genutzt wird: gleicher Ablauf (Datei aufs Terminal ziehen), es
 > läuft dann über den seriellen Bootloader statt über FTP - eine SD-Karte wird in dem Fall nicht benötigt.
 
-## Nutzung
+## Bedienung
 
-Nach dem Verbinden stehen unten mehrere Tabs zur Verfügung:
+- **Links** stehen Zustand (Offline, Standby, Live, Killed), Bus, TR, KILL und alle Regler. **F9** oder **Pause**
+  löst KILL jederzeit aus, auch während in ein Feld getippt wird oder ein Dialog offen ist.
+- Die **Zahl neben jedem Regler** lässt sich anklicken und eintippen. Übernommen wird mit Enter, Esc verwirft.
+- **Mitte oben** ist das Scope. Ein Klick auf einen Kanal blendet seine Kurve aus, die Pause-Taste friert das Bild ein.
+- **Mitte unten** sind die Werkzeuge (Terminal, MIDI Playlist, Piano, Equalizer, Flight Session, Frequency, GDT,
+  Debug). Die Höhe wird am Griff gezogen, Doppelklick setzt sie zurück.
+- **Rechts** sind die Rundanzeigen, die Marke am Rand zeigt den Höchstwert.
+- **Coil setup** oben rechts enthält UD3-Einstellungen, EEPROM, Alarme, Export und Firmware-Update.
+- Bei **mehreren Spulen** zeigt „All coils“ die Übersicht mit gemeinsamem KILL und Mischpult.
+- **Settings** auf dem Verbindungsbildschirm enthält Darstellung, Scope-Farben, Updates und simulierte Spulen.
 
-- **Terminal** – klassische Kommandozeile zur UD3
-- **MIDI Playlist** – MIDI-Dateien importieren und automatisch nacheinander abspielen
-- **Piano** – virtuelle Klaviatur (Maus oder Computertastatur), mit Transpose, Oktavierer, Slide Time
-  (Portamento) und Arpeggio (Dur/Moll per AltGr), zentrales Tempo per BPM-Feld oder Tap-Button. Ein
-  im Verbindungsfenster gewähltes MIDI-Keyboard spielt bei "Piano active" ebenfalls hierüber (auch in
-  der lokalen Vorschau). Mit **MIDI Record** lässt sich das Gespielte nach vier Einzählern aufnehmen,
-  wahlweise mit Metronom, und unter eigenem Dateinamen im MIDI-Archiv speichern und direkt wieder abspielen
-- **Frequency** – Live-Darstellung der Resonanzfrequenz als Mini-Oszilloskop
-- **Debug** – rohe Telemetrie- und Konfigurationswerte der Firmware zur Fehlersuche
-
-Einstellungen (Fenstergröße, Scope-Farben, Dark Mode, automatisches Flight Recording) über den blauen
-**Settings**-Button auf dem Verbindungsbildschirm.
+`config.ini`, `tt-ui-config.json`, `midis/` und `flight_recordings/` liegen im Startordner und werden nicht mit
+`tesla_flight` geteilt.

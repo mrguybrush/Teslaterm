@@ -48,15 +48,15 @@ export class ConnectMidiSelect extends TTComponent<ConnectMidiSelectProps, Conne
         const selected = access && findPreferredMidiInput(access);
         const emptyText = (() => {
             if (!this.props.enabled) {
-                return 'Off - tick "Allow direct MIDI input" to use';
+                return 'Off, see "Allow direct MIDI input"';
             } else if (inputs.length === 0) {
                 return 'No MIDI input found';
             } else {
                 return 'None';
             }
         })();
-        return <Form.Group className={'tt-connect-midi'} controlId={'connect-midi-input'}>
-            <Form.Label>Choose MIDI input</Form.Label>
+        return <Form.Group className={'fx-form-row'} controlId={'connect-midi-input'}>
+            <Form.Label>MIDI input</Form.Label>
             <Form.Select
                 value={selected?.id || ''}
                 disabled={inputs.length === 0}

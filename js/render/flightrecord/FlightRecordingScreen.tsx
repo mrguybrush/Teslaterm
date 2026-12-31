@@ -1,5 +1,5 @@
 import React from "react";
-import {Button, Col, Nav, Row, Tab} from "react-bootstrap";
+import {Button, Nav, Tab} from "react-bootstrap";
 import {FRDisplayEventType, ParsedEvent} from "../../common/FlightRecorderTypes";
 import {FRDisplayData} from "../connect/ConnectScreen";
 import {TTComponent} from "../TTComponent";
@@ -25,39 +25,26 @@ export class FlightRecordingScreen extends TTComponent<FRScreenProps, FRScreenSt
     }
 
     public render() {
-        return (
-            <div className={'tt-fr-toplevel'}>
-                <Tab.Container defaultActiveKey="telemetry">
-                    <Col style={{height: 'inherit', width: 'inherit'}}>
-                        <Row sm={3} style={{width: '100vw', marginLeft: '0'}}>
-                            <Nav variant="tabs" className="flex-row">
-                                <Nav.Item>
-                                    <Nav.Link eventKey="list">Event list</Nav.Link>
-                                </Nav.Item>
-                                <Nav.Item>
-                                    <Nav.Link eventKey="telemetry">Telemetry</Nav.Link>
-                                </Nav.Item>
-                            </Nav>
-                            <Button
-                                onClick={this.props.close}
-                                style={{marginLeft: 'auto', width: 'min-content'}}
-                            >Close</Button>
-                        </Row>
-                        <Row sm={9} style={{height: 'calc(100% - 40px)', width: '100%'}}>
-                            <Tab.Content style={{height: '100%', width: '100%'}}>
-                                <Tab.Pane eventKey="list" style={{height: '100%', width: '100%'}}>
-                                    <EventListTab events={this.state.eventsForList}/>
-                                </Tab.Pane>
-                                <Tab.Pane eventKey="telemetry">
-                                    <TelemetryTab
-                                        events={this.props.events}
-                                        voltagePhases={this.props.voltagePhases}
-                                    />
-                                </Tab.Pane>
-                            </Tab.Content>
-                        </Row>
-                    </Col>
-                </Tab.Container>
-            </div>);
+        return <div className={'fx-page'}>
+            <Tab.Container transition={false} defaultActiveKey={'telemetry'}>
+                <header className={'fx-page-head'}>
+                    <h1>Flight recording</h1>
+                    <Nav variant={'tabs'}>
+                        <Nav.Link eventKey={'telemetry'}>Telemetry</Nav.Link>
+                        <Nav.Link eventKey={'list'}>Event list</Nav.Link>
+                    </Nav>
+                    <span className={'fx-top-spacer'}/>
+                    <Button variant={'secondary'} onClick={this.props.close}>Close</Button>
+                </header>
+                <Tab.Content>
+                    <Tab.Pane eventKey={'telemetry'}>
+                        <TelemetryTab events={this.props.events} voltagePhases={this.props.voltagePhases}/>
+                    </Tab.Pane>
+                    <Tab.Pane eventKey={'list'}>
+                        <EventListTab events={this.state.eventsForList}/>
+                    </Tab.Pane>
+                </Tab.Content>
+            </Tab.Container>
+        </div>;
     }
 }

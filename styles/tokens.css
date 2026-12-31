@@ -1,0 +1,92 @@
+/*
+ * Design tokens for TeslaTerm Flux.
+ *
+ * The palette comes from the coil itself: copper windings carry anything that is live or can be
+ * acted on, the green patina copper grows over the years carries what is calm and connected, and
+ * red belongs to KILL and alarms alone. Everything measured (scope, equalizer, terminal, ...) is
+ * drawn on a dark instrument glass that stays dark in the light theme too.
+ */
+:root {
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", sans-serif;
+    /* Bahnschrift is the DIN lettering found on instrument panels and ships with Windows. */
+    --font-inst: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+
+    --r-s: 5px;
+    --r-m: 9px;
+    --r-l: 14px;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+
+    --glass: #0b0f0e;
+    --glass-raise: #141b19;
+    --glass-line: #22302c;
+    --glass-ink: #d6e0dc;
+    --glass-ink-2: #8b9a95;
+
+    /* Set from the settings dialog at runtime (App.tsx). */
+    --tt-slider-thumb-size: 20px;
+}
+
+[data-bs-theme=dark] {
+    color-scheme: dark;
+    --bg: #121615;
+    --panel: #1a201e;
+    --raise: #232b29;
+    --raise-2: #2d3734;
+    --line: #2d3734;
+    --line-strong: #4a5854;
+    --ink: #e9eeeb;
+    --ink-2: #a9b6b1;
+    --ink-3: #82918c;
+
+    --copper: #e39257;
+    --copper-fill: #df8b4e;
+    --copper-hi: #f4b98b;
+    --copper-lo: #a55a27;
+    --on-copper: #1c1007;
+    --copper-soft: rgba(227, 146, 87, .14);
+    --patina: #6fc2a9;
+    --patina-soft: rgba(111, 194, 169, .13);
+    --amber: #e6b84a;
+    --danger: #f0716a;
+    --danger-fill: #cf352f;
+    --danger-soft: rgba(224, 72, 64, .16);
+    --shadow: 0 18px 48px rgba(0, 0, 0, .5);
+}
+
+[data-bs-theme=light] {
+    color-scheme: light;
+    --bg: #d3dbd7;
+    --panel: #ebf0ed;
+    --raise: #fbfdfc;
+    --raise-2: #dde5e1;
+    --line: #c2ccc7;
+    --line-strong: #8d9b95;
+    --ink: #16201d;
+    --ink-2: #44534e;
+    --ink-3: #5d6c67;
+
+    --copper: #9c4a15;
+    --copper-fill: #dd8a4e;
+    --copper-hi: #efb285;
+    --copper-lo: #a2561f;
+    --on-copper: #1c1007;
+    --copper-soft: rgba(190, 98, 35, .14);
+    --patina: #1b7560;
+    --patina-soft: rgba(27, 117, 96, .12);
+    --amber: #8a6100;
+    --danger: #b3261f;
+    --danger-fill: #c62f29;
+    --danger-soft: rgba(198, 47, 41, .11);
+    --shadow: 0 18px 48px rgba(22, 32, 29, .22);
+}
+
+/* A row of wound copper, seen from the side. Marks amounts (sliders, state plate). */
+:root, [data-bs-theme] {
+    --winding: repeating-linear-gradient(
+        90deg, var(--copper-hi) 0 1px, var(--copper-fill) 1px 3px, var(--copper-lo) 3px 4px
+    );
+    --winding-off: repeating-linear-gradient(
+        90deg, var(--line-strong) 0 1px, var(--raise-2) 1px 4px
+    );
+}

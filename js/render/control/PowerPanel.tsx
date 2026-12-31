@@ -1,0 +1,196 @@
+import React from "react";
+import {Button, Modal} from "react-bootstrap";
+import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
+import {IUD3State} from "../../common/IPCConstantsToRenderer";
+import {processIPC} from "../ipc/IPCProvider";
+import {TTComponent} from "../TTComponent";
+import {CoilPhase} from "./CoilPhase";
+import {TabControlLevel} from "./SingleCoilTab";
+
+export interface PowerPanelProps {
+    level: TabControlLevel;
+    phase: CoilPhase;
+    // Unset in the central tab, where the coils can all be in different states.
+    udState?: IUD3State;
+    disabled: boolean;
+    onDischarge?: () => void;
+}
+
+interface PowerPanelState {
+    warning?: { text: string, action: string, onOk: () => any };
+    discharging: boolean;
+}
+
+/** State of the coil and everything that switches power, always in the same place on screen. */
+export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
+    constructor(props: PowerPanelProps) {
+        super(props);
+        this.state = {discharging: false};
+    }
+
+    public render(): React.ReactNode {
+        const {disabled, phase, udState} = this.props;
+        const discharging = this.state.discharging && udState?.transientActive && !udState.busActive;
+        const isCentral = this.props.level.level === 'central-control';
+        return <section className={'fx-card fx-power'} aria-label={'Power'}>
+            <div className={'fx-plate ' + phase.key} role={'status'}>
+                <div className={'fx-plate-word'}>{discharging ? 'Discharging' : phase.word}</div>
+                <div className={'fx-plate-detail'}>
+                    {discharging ? 'Bus off, interrupter at low power' : phase.detail}
+                </div>
+            </div>
+            {isCentral ? this.renderCentralSwitches() : this.renderSwitches()}
+            <button
+                type={'button'}
+                className={'fx-kill'}
+                title={isCentral ?
+                    'Stops every connected coil. F9 or Pause does the same from anywhere.' :
+                    'Stops this coil. F9 or Pause stops every connected coil from anywhere.'}
+                onClick={() => this.setKill(true)}
+                disabled={disabled}
+            >
+                KILL <span className={'fx-kbd'}>F9</span>
+            </button>
+            <div className={'fx-power-foot'}>
+                <Button
+                    variant={phase.key === 'killed' ? 'primary' : 'secondary'}
+                    onClick={() => this.setKill(false)}
+                    disabled={disabled}
+                    style={this.props.onDischarge ? undefined : {gridColumn: '1 / -1'}}
+                >
+                    Reset kill
+                </Button>
+                {this.props.onDischarge && <Button
+                    variant={discharging ? 'warning' : 'secondary'}
+                    onClick={() => this.askDischarge()}
+                    disabled={disabled}
+                >
+                    Discharge
+                </Button>}
+            </div>
+            {this.renderWarning()}
+        </section>;
+    }
+
+    private renderSwitches() {
+        const {disabled, udState} = this.props;
+        const busOn = udState.busActive;
+        const trOn = udState.transientActive;
+        const busFixed = !udState.busControllable;
+        return <div className={'fx-switches'}>
+            <button
+                type={'button'}
+                className={'fx-switch'}
+                aria-pressed={busOn}
+                aria-label={busOn ? 'Bus off' : 'Bus on'}
+                onClick={() => busOn ? this.setBus(false) : this.askBusOn()}
+                disabled={disabled || busFixed}
+            >
+                <span className={'fx-switch-name'}>Bus</span>
+                <span className={'fx-switch-knob'}/>
+                <span className={'fx-switch-action'}>
+                    {busOn ? 'On' : 'Off'}{busFixed && ', not switchable'}
+                </span>
+            </button>
+            <button
+                type={'button'}
+                className={'fx-switch'}
+                aria-pressed={trOn}
+                aria-label={trOn ? 'TR stop' : 'TR start'}
+                onClick={() => this.setTR(!trOn)}
+                disabled={disabled}
+            >
+                <span className={'fx-switch-name'}>TR</span>
+                <span className={'fx-switch-knob'}/>
+                <span className={'fx-switch-action'}>{trOn ? 'Running' : 'Stopped'}</span>
+            </button>
+        </div>;
+    }
+
+    private renderCentralSwitches() {
+        const makeButton = (label: string, onClick: () => any) => <Button
+            variant={'secondary'}
+            onClick={onClick}
+            disabled={this.props.disabled}
+        >{label}</Button>;
+        return <>
+            <div className={'fx-pair'}>
+                <span className={'fx-pair-name'}>Bus</span>
+                {makeButton('All on', () => this.askBusOn())}
+                {makeButton('All off', () => this.setBus(false))}
+            </div>
+            <div className={'fx-pair'}>
+                <span className={'fx-pair-name'}>TR</span>
+                {makeButton('Start all', () => this.setTR(true))}
+                {makeButton('Stop all', () => this.setTR(false))}
+            </div>
+        </>;
+    }
+
+    private get commands() {
+        return this.props.level.level === 'central-control' ?
+            IPC_CONSTANTS_TO_MAIN.commands :
+            getToMainIPCPerCoil(this.props.level.coil).commands;
+    }
+
+    private setBus(on: boolean) {
+        this.setState({discharging: false});
+        processIPC.send(this.commands.setBusState, on);
+    }
+
+    private setTR(on: boolean) {
+        this.setState({discharging: false});
+        processIPC.send(this.commands.setTRState, on);
+    }
+
+    private setKill(kill: boolean) {
+        this.setState({discharging: false});
+        const channel = this.props.level.level === 'central-control' ?
+            IPC_CONSTANTS_TO_MAIN.commands.setAllKillState :
+            getToMainIPCPerCoil(this.props.level.coil).commands.setKillState;
+        processIPC.send(channel, kill);
+    }
+
+    private askBusOn() {
+        this.setState({warning: {
+            action: 'Energize',
+            onOk: () => this.setBus(true),
+            text: this.props.level.level === 'central-control' ?
+                'The bus of every connected coil will be energized. Make sure nobody is near them.' :
+                'The coil will be energized. Make sure nobody is near it.',
+        }});
+    }
+
+    private askDischarge() {
+        this.setState({warning: {
+            action: 'Discharge',
+            onOk: () => {
+                this.setState({discharging: true});
+                this.props.onDischarge();
+            },
+            text: 'The bus is switched off and TR runs at low power (ontime 50 µs, 40 BPS) to discharge the coil.',
+        }});
+    }
+
+    private renderWarning() {
+        const {warning} = this.state;
+        const close = () => this.setState({warning: undefined});
+        return <Modal show={warning !== undefined} onHide={close} centered>
+            <Modal.Header><Modal.Title>{warning?.action} the coil?</Modal.Title></Modal.Header>
+            <Modal.Body>{warning?.text}</Modal.Body>
+            <Modal.Footer>
+                <Button variant={'secondary'} onClick={close}>Abort</Button>
+                <Button
+                    variant={'primary'}
+                    disabled={this.props.disabled}
+                    onClick={() => {
+                        warning.onOk();
+                        close();
+                    }}
+                >
+                    {warning?.action}
+                </Button>
+            </Modal.Footer>
+        </Modal>;
+    }
+}

@@ -1,6 +1,8 @@
 {
-  "name": "teslaterm",
-  "version": "1.8.69",
+  "name": "teslaterm-flux",
+  "productName": "TeslaTerm Flux",
+  "description": "TeslaTerm with a completely redesigned interface",
+  "version": "1.0.0",
   "scripts": {
     "tsc": "tsc --build --incremental",
     "build-dev": "npm run tsc && webpack --mode=development",
@@ -18,7 +20,6 @@
     "ini": "^5.0.0",
     "jspack": "0.0.4",
     "jszip": "^3.10.1",
-    "justgage": "^1.7.0",
     "midi-player-js": "^2.0.16",
     "mp4-muxer": "^5.2.2",
     "react": "^18.3.1",
@@ -47,7 +48,8 @@
     "webpack-cli": "^6.0.1"
   },
   "build": {
-    "appId": "teslaterm",
+    "appId": "teslaterm-flux",
+    "productName": "teslaterm-flux",
     "electronDist": "node_modules/electron/dist",
     "icon": "build/icon.png",
     "win": {

@@ -5,6 +5,7 @@ import {TTConfig} from "../../../common/TTConfig";
 import {SyncedUIConfig} from "../../../common/UIConfig";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
+import {CoilPhase, getCoilPhase} from "../CoilPhase";
 import {CoilState} from "../MainScreen";
 import {MenuBar} from "../menu/Menu";
 import {MidiSourceSelect} from "../sliders/MidiSourceSelect";
@@ -21,52 +22,65 @@ export interface ControlTabProps {
     setDarkMode: (newVal: boolean) => any;
 }
 
+/** The state of all coils taken together. The most urgent one decides the word and colour. */
+function getCombinedPhase(coils: CoilState[]): CoilPhase {
+    const phases = coils.map((coil) => getCoilPhase(coil.connection, coil.ud));
+    const total = coils.length;
+    const describe = (key: CoilPhase['key'], verb: string) => {
+        const count = phases.filter((phase) => phase.key === key).length;
+        return count > 0 ? `${count} of ${total} ${verb}` : undefined;
+    };
+    const parts = {
+        killed: describe('killed', 'killed'),
+        live: describe('live', 'live'),
+        energized: describe('energized', 'energized'),
+        busy: describe('busy', 'connecting'),
+        offline: describe('offline', 'offline'),
+    };
+    const key = (Object.keys(parts) as Array<keyof typeof parts>).find((k) => parts[k]) || 'standby';
+    const word = key === 'standby' ? 'Standby' : phases.find((phase) => phase.key === key).word;
+    const detail = Object.values(parts).filter((part) => part).join(', ');
+    return {key, word, detail: detail || `All ${total} coils ready, bus off`};
+}
+
 export class CentralControlTab extends TTComponent<ControlTabProps, {}> {
     public componentDidMount() {
         processIPC.send(IPC_CONSTANTS_TO_MAIN.requestFullSync, undefined);
     }
 
     public render() {
-        const connectedCoils = this.props.coils.filter((c) => c?.connection === ConnectionStatus.CONNECTED);
-        const numDisconnected = this.props.coils.length - connectedCoils.length;
-        const numKilled = connectedCoils.filter((c) => c.ud.killBitSet).length;
+        const phase = getCombinedPhase(this.props.coils);
         return (
-            <div className={'tt-coil-tab'}>
-                <div className={'tt-menu-bar'}>
-                    <MenuBar
-                        connectionStatus={ConnectionStatus.CONNECTED}
-                        ttConfig={this.props.ttConfig}
-                        level={{
-                            level: 'central-control',
-                            numCoils: this.props.coils.length,
-                            numDisconnected,
-                            numKill: numKilled,
-                        }}
-                        returnToConnect={() => {
-                        }}
-                        darkMode={this.props.config.darkMode}
-                        setDarkMode={this.props.setDarkMode}
-                    />
-                </div>
-                <div className={'tt-central-telemetry-and-sliders'}>
-                    <TelemetryOverview coils={this.props.coils}/>
-                    <Sliders
-                        disabled={false}
-                        enableMIDI={false}
-                        level={{level: 'central-control'}}
-                    />
-                </div>
-                {this.props.config.advancedOptions.enableMIDIInput && <div className={'tt-central-midi-inputs'}>
-                    {this.props.coils.map((coil) => <div className={'tt-central-midi-input'} key={coil.id}>
-                        <span className={'tt-central-midi-input-label'}>{coil.name || `Coil ${coil.id}`}</span>
-                        <MidiSourceSelect coil={coil.id}/>
-                    </div>)}
-                </div>}
-                <Mixer
-                    coils={this.props.coils}
+            <div className={'fx-coil'}>
+                <MenuBar
+                    title={`${this.props.coils.length} coils`}
+                    phase={phase}
+                    connectionStatus={ConnectionStatus.CONNECTED}
                     ttConfig={this.props.ttConfig}
-                    availablePrograms={this.props.config.midiPrograms}
+                    level={{level: 'central-control'}}
+                    returnToConnect={() => undefined}
+                    darkMode={this.props.config.darkMode}
+                    setDarkMode={this.props.setDarkMode}
                 />
+                <div className={'fx-body central'}>
+                    <Sliders disabled={false} enableMIDI={false} phase={phase} level={{level: 'central-control'}}/>
+                    <main className={'fx-central'}>
+                        <TelemetryOverview coils={this.props.coils}/>
+                        {this.props.config.advancedOptions.enableMIDIInput &&
+                            <div className={'fx-card fx-central-midi'}>
+                                {this.props.coils.map((coil) => <MidiSourceSelect
+                                    coil={coil.id}
+                                    label={`MIDI input for ${coil.name || `coil ${coil.id}`}`}
+                                    key={coil.id}
+                                />)}
+                            </div>}
+                        <Mixer
+                            coils={this.props.coils}
+                            ttConfig={this.props.ttConfig}
+                            availablePrograms={this.props.config.midiPrograms}
+                        />
+                    </main>
+                </div>
                 <Toasts {...this.props.toasts}/>
             </div>
         );

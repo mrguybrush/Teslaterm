@@ -78,6 +78,7 @@ export class MidiTimeline extends React.Component<MidiTimelineProps> {
             </div>
             <div className={'tt-midi-timeline-labels'}>
                 <span>{formatDuration(this.props.positionSeconds)}</span>
+                {this.props.editableRange && <span>Drag the ends to trim this song in the playlist</span>}
                 <span>{formatDuration(this.props.durationSeconds)}</span>
             </div>
         </div>;

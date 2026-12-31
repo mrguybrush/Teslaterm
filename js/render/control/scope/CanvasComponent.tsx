@@ -29,7 +29,7 @@ export abstract class CanvasComponent<Props, State> extends TTComponent<Props, S
         </div>;
     }
 
-    /** Canvas-relative pixel position of a mouse event, independent of any CSS scaling. */
+    /** Position of a mouse event in the same coordinates draw() uses. */
     protected canvasPosition(ev: React.MouseEvent): {x: number, y: number} | undefined {
         const canvas = this.canvasRef.current;
         if (!canvas) {
@@ -39,15 +39,12 @@ export abstract class CanvasComponent<Props, State> extends TTComponent<Props, S
         if (rect.width === 0 || rect.height === 0) {
             return undefined;
         }
-        return {
-            x: (ev.clientX - rect.left) * (canvas.width / rect.width),
-            y: (ev.clientY - rect.top) * (canvas.height / rect.height),
-        };
+        return {x: ev.clientX - rect.left, y: ev.clientY - rect.top};
     }
 
     protected canvasSize(): {width: number, height: number} | undefined {
-        const canvas = this.canvasRef.current;
-        return canvas ? {height: canvas.height, width: canvas.width} : undefined;
+        const div = this.divRef.current;
+        return div ? {height: div.offsetHeight, width: div.offsetWidth} : undefined;
     }
 
     // Hooks for subclasses that want to react to the pointer; no-ops by default so the other
@@ -85,10 +82,16 @@ export abstract class CanvasComponent<Props, State> extends TTComponent<Props, S
         if (!canvas || !div || !ctx) {
             return;
         }
-        canvas.height = div.offsetHeight;
-        canvas.width = div.offsetWidth;
+        const width = div.offsetWidth;
+        const height = div.offsetHeight;
+        // Drawn at the display's real resolution so lines stay sharp with Windows display scaling,
+        // while draw() keeps working in ordinary CSS pixels.
+        const scale = window.devicePixelRatio || 1;
+        canvas.height = Math.round(height * scale);
+        canvas.width = Math.round(width * scale);
+        ctx.scale(scale, scale);
         ctx.fillStyle = scopeColors.background;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        this.draw(ctx, canvas.width, canvas.height);
+        ctx.fillRect(0, 0, width, height);
+        this.draw(ctx, width, height);
     }
 }

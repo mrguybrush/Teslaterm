@@ -1,6 +1,8 @@
 import React from "react";
+import {Form} from "react-bootstrap";
 import {TTComponent} from "../../TTComponent";
 import {TabControlLevel} from "../SingleCoilTab";
+import {SimpleSlider} from "./SimpleSlider";
 
 export interface OntimeSliderProps {
     max: number;
@@ -16,70 +18,37 @@ export interface OntimeSliderProps {
     controllingRelative: boolean;
     setControllingRelative: (val: boolean) => any;
     level: TabControlLevel;
-    // undefined when there's no coil to record for (e.g. the central-control tab).
-    flightRecording: boolean;
-    setFlightRecording?: (val: boolean) => any;
 }
 
 export class OntimeSlider extends TTComponent<OntimeSliderProps, {}> {
-    constructor(props: OntimeSliderProps) {
-        super(props);
-    }
-
     public render(): React.ReactNode {
-        const totalOntime = this.props.valueAbsolute * (this.props.valueRelative / 100);
-        let desc: React.JSX.Element;
-        let relative: boolean;
-        if (this.props.level.level === 'central-control' ) {
-            relative = true;
-            desc = <span>{this.props.valueRelative}%</span>;
-        } else {
-            relative = this.props.level.level !== 'single-coil' && this.props.controllingRelative;
-            desc = <span>{this.props.valueAbsolute} µs</span>;
-            let innerDesc: React.JSX.Element;
-            if (this.props.level.level === 'single-coil') {
-                innerDesc = <span>{this.props.valueRelative}% of {this.props.valueAbsolute} µs</span>;
-            } else if (relative) {
-                innerDesc = <span><b>{this.props.valueRelative}%</b> of {this.props.valueAbsolute} µs</span>;
-            } else {
-                innerDesc = <span>{this.props.valueRelative}% of <b>{this.props.valueAbsolute} µs</b></span>;
-            }
-            desc = <>{totalOntime.toFixed()} µs ({innerDesc})</>;
-        }
-        let relativeControl: React.JSX.Element;
-        if (this.props.level.level === 'combined') {
-            relativeControl = <>
-                <input
+        const {controllingRelative, level, valueAbsolute, valueRelative} = this.props;
+        const isCentral = level.level === 'central-control';
+        const relative = isCentral || (level.level === 'combined' && controllingRelative);
+        return <SimpleSlider
+            title={relative ? 'Relative ontime' : 'Ontime'}
+            unit={relative ? '%' : 'µs'}
+            min={0}
+            max={relative ? 100 : this.props.max}
+            value={relative ? valueRelative : valueAbsolute}
+            setValue={(val) => this.props.setValue(val, relative)}
+            visuallyEnabled={this.props.visuallyEnabled}
+            disabled={this.props.disabled}
+        >
+            {isCentral ? 'Scales the ontime of every coil' : <>
+                <span className={'fx-num'} title={'What the coil is actually asked for'}>
+                    {(valueAbsolute * valueRelative / 100).toFixed()} µs
+                    {relative ? ` of ${valueAbsolute} µs` : ` at ${valueRelative} %`}
+                </span>
+                {level.level === 'combined' && <Form.Check
+                    type={'switch'}
                     id={'enable-relative-ontime'}
-                    type={'checkbox'}
+                    label={'Relative'}
                     disabled={!this.props.relativeAllowed}
-                    onChange={(e) => this.props.setControllingRelative(e.target.checked)}
                     checked={relative}
-                /><label htmlFor={'enable-relative-ontime'}>Relative</label>
-                {' '}
-                <input
-                    id={'enable-flight-session-record'}
-                    type={'checkbox'}
-                    disabled={!this.props.setFlightRecording}
-                    onChange={(e) => this.props.setFlightRecording(e.target.checked)}
-                    checked={this.props.flightRecording}
-                /><label htmlFor={'enable-flight-session-record'}>Flight Session record</label>
-            </>;
-        } else {
-            relativeControl = <></>;
-        }
-        return <div className={'tt-slider-container'}>
-            Ontime: {desc}<br/>
-            <input
-                className={this.props.visuallyEnabled ? 'tt-slider' : 'tt-slider-gray'}
-                type={'range'}
-                min={0}
-                max={relative ? 100 : this.props.max}
-                value={relative ? this.props.valueRelative : this.props.valueAbsolute}
-                onChange={(e) => this.props.setValue(e.target.valueAsNumber, relative)}
-                disabled={this.props.disabled}
-            /><br/>
-            {relativeControl}
-        </div>;
+                    onChange={(e) => this.props.setControllingRelative(e.target.checked)}
+                />}
+            </>}
+        </SimpleSlider>;
     }
 }

@@ -2,6 +2,7 @@ import React from "react";
 import {CoilID} from "../../common/constants";
 import {getToRenderIPCPerCoil, MeterConfig, SetMeters} from "../../common/IPCConstantsToRenderer";
 import {TTComponent} from "../TTComponent";
+import {fillStyle} from "../ui/fill";
 
 // The UD3 sends these as ordinary meters. They are looked up by name rather than by meter id so a
 // reshuffle of the gauge slots in the firmware does not silently point this panel at the wrong
@@ -33,6 +34,9 @@ interface GDTPanelState {
     offset: number;
     cursorUs?: number;
     everReceived: boolean;
+    // The plot is laid out in real pixels, so its lettering never gets stretched
+    plotWidth: number;
+    plotHeight: number;
 }
 
 // Named ids resolved from the config messages, so values can be routed without hardcoding slots
@@ -40,16 +44,17 @@ interface MeterIds {
     [id: number]: string;
 }
 
-const PLOT_W = 900;
-const ROW_H = 54;
 const GAP = 18;
 const LEFT = 62;
 const RIGHT = 16;
 const TOP = 18;
+// Space below the traces for the time axis
+const AXIS_H = 40;
 
 export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
     private meterNames: MeterIds = {};
     private svgRef = React.createRef<SVGSVGElement>();
+    private plotObserver?: ResizeObserver;
 
     constructor(props: GDTPanelProps) {
         super(props);
@@ -59,10 +64,26 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
             duty: 0,
             offset: 0,
             ontime: 0,
+            plotHeight: 200,
+            plotWidth: 900,
             pulse: 0,
             zoom: 1,
         };
     }
+
+    // Called whenever the plot appears or disappears, which happens with every change of tool
+    private readonly observePlot = (plot: HTMLDivElement | null) => {
+        this.plotObserver?.disconnect();
+        this.plotObserver = undefined;
+        if (plot) {
+            this.plotObserver = new ResizeObserver(() => {
+                if (plot.offsetWidth > 0 && plot.offsetHeight > 0) {
+                    this.setState({plotHeight: plot.offsetHeight, plotWidth: plot.offsetWidth});
+                }
+            });
+            this.plotObserver.observe(plot);
+        }
+    };
 
     public componentDidMount() {
         const channels = getToRenderIPCPerCoil(this.props.coil);
@@ -95,13 +116,15 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         if (!this.props.visible) {
             return <></>;
         }
-        const {zoom, everReceived} = this.state;
+        const {zoom, everReceived, plotHeight, plotWidth} = this.state;
 
         if (!everReceived) {
             return <div className={'tt-gdt-panel'}>
-                <div className={'tt-gdt-hint'}>
-                    Waiting for the UD3 to report its switching times. This panel needs firmware
-                    that sends the <code>Ontime_eff</code> and <code>Pulse_eff</code> channels.
+                <div className={'fx-empty'}>
+                    <b>No switching times yet</b>
+                    <span>
+                        Needs firmware that sends the <code>Ontime_eff</code> and <code>Pulse_eff</code> channels.
+                    </span>
                 </div>
             </div>;
         }
@@ -109,24 +132,24 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         const span = this.spanUs();
         const windowUs = Math.max(span * zoom, 0.2);
         const offset = Math.min(this.state.offset, Math.max(span - windowUs, 0));
-        const toX = (us: number) => LEFT + ((us - offset) / windowUs) * (PLOT_W - LEFT - RIGHT);
+        const toX = (us: number) => LEFT + ((us - offset) / windowUs) * (plotWidth - LEFT - RIGHT);
 
-        const height = TOP + 2 * ROW_H + GAP + 46;
+        const height = plotHeight;
+        const rowHeight = Math.max(30, (height - TOP - GAP - AXIS_H) / 2);
 
         return <div className={'tt-gdt-panel'}>
             {this.renderReadout()}
-            <div className={'tt-gdt-plot'}>
+            <div className={'tt-gdt-plot'} ref={this.observePlot}>
                 <svg
                     ref={this.svgRef}
-                    viewBox={`0 0 ${PLOT_W} ${height}`}
-                    preserveAspectRatio={'none'}
+                    viewBox={`0 0 ${plotWidth} ${height}`}
                     onMouseMove={(e) => this.onMove(e, windowUs, offset)}
                     onMouseLeave={() => this.setState({cursorUs: undefined})}
                     onWheel={(e) => this.onWheel(e, windowUs, offset)}
                 >
                     {this.renderGrid(toX, windowUs, offset, height)}
-                    {this.renderGate(toX, 'GDT1', TOP, false)}
-                    {this.renderGate(toX, 'GDT2', TOP + ROW_H + GAP, true)}
+                    {this.renderGate(toX, 'GDT1', TOP, rowHeight, false)}
+                    {this.renderGate(toX, 'GDT2', TOP + rowHeight + GAP, rowHeight, true)}
                     {this.renderCursor(toX, height)}
                 </svg>
             </div>
@@ -182,11 +205,11 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
 
     // One gate transformer: a burst of square waves lasting the ontime, then nothing until the
     // next pulse. GDT2 is the opposite half of the bridge, so it is inverted against GDT1.
-    private renderGate(toX: (us: number) => number, label: string, y: number, invert: boolean) {
+    private renderGate(toX: (us: number) => number, label: string, y: number, rowHeight: number, invert: boolean) {
         const {ontime, fres} = this.state;
         const cycleUs = fres > 0 ? 1000 / fres : 0;
         const top = y + 6;
-        const bottom = y + ROW_H - 10;
+        const bottom = y + rowHeight - 10;
 
         let d: string;
         if (cycleUs <= 0 || ontime <= 0) {
@@ -215,10 +238,10 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         }
 
         return <g>
-            <text x={LEFT - 10} y={y + ROW_H / 2} textAnchor={'end'} className={'tt-gdt-label'}>{label}</text>
+            <text x={LEFT - 10} y={y + rowHeight / 2} textAnchor={'end'} className={'tt-gdt-label'}>{label}</text>
             <rect
                 x={toX(0)} y={top - 4}
-                width={Math.max(toX(ontime) - toX(0), 0)} height={ROW_H - 12}
+                width={Math.max(toX(ontime) - toX(0), 0)} height={rowHeight - 12}
                 className={'tt-gdt-burst'}
             />
             <path d={d} className={'tt-gdt-trace'}/>
@@ -240,25 +263,33 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
     private renderControls(windowUs: number) {
         const {zoom} = this.state;
         const maxOffset = Math.max(this.spanUs() - windowUs, 0);
-        return <div style={{display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap', marginTop: '4px'}}>
-            <label style={{display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px'}}>
+        return <div className={'tt-gdt-controls'}>
+            <label>
                 Zoom
                 <input
-                    type={'range'} min={-4} max={0} step={0.02}
+                    type={'range'}
+                    className={'fx-range'}
+                    min={-4}
+                    max={0}
+                    step={0.02}
                     value={Math.log10(zoom)}
+                    style={fillStyle(Math.log10(zoom), -4, 0)}
                     onChange={(e) => this.setState({zoom: Math.pow(10, e.target.valueAsNumber)})}
-                    style={{width: '190px'}}
                 />
-                <span style={{fontFamily: 'monospace'}}>{formatUs(windowUs)} window</span>
+                <span className={'fx-num'}>{formatUs(windowUs)}</span>
             </label>
-            <label style={{display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px', flex: '1 1 220px'}}>
+            <label>
                 Pan
                 <input
-                    type={'range'} min={0} max={Math.max(maxOffset, 0.0001)} step={Math.max(maxOffset / 500, 1e-6)}
+                    type={'range'}
+                    className={'fx-range'}
+                    min={0}
+                    max={Math.max(maxOffset, 0.0001)}
+                    step={Math.max(maxOffset / 500, 1e-6)}
                     value={Math.min(this.state.offset, maxOffset)}
+                    style={fillStyle(this.state.offset, 0, maxOffset)}
                     onChange={(e) => this.setState({offset: e.target.valueAsNumber})}
                     disabled={maxOffset <= 0}
-                    style={{flex: 1}}
                 />
             </label>
             <button
@@ -273,13 +304,14 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         if (!svg) {
             return;
         }
+        const {plotWidth} = this.state;
         const rect = svg.getBoundingClientRect();
-        const vx = ((e.clientX - rect.left) / rect.width) * PLOT_W;
-        if (vx < LEFT || vx > PLOT_W - RIGHT) {
+        const vx = ((e.clientX - rect.left) / rect.width) * plotWidth;
+        if (vx < LEFT || vx > plotWidth - RIGHT) {
             this.setState({cursorUs: undefined});
             return;
         }
-        this.setState({cursorUs: offset + ((vx - LEFT) / (PLOT_W - LEFT - RIGHT)) * windowUs});
+        this.setState({cursorUs: offset + ((vx - LEFT) / (plotWidth - LEFT - RIGHT)) * windowUs});
     }
 
     // Wheel zooms around the pointer, which is what makes finding a single edge bearable
@@ -288,9 +320,10 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         if (!svg) {
             return;
         }
+        const {plotWidth} = this.state;
         const rect = svg.getBoundingClientRect();
-        const vx = ((e.clientX - rect.left) / rect.width) * PLOT_W;
-        const frac = Math.min(Math.max((vx - LEFT) / (PLOT_W - LEFT - RIGHT), 0), 1);
+        const vx = ((e.clientX - rect.left) / rect.width) * plotWidth;
+        const frac = Math.min(Math.max((vx - LEFT) / (plotWidth - LEFT - RIGHT), 0), 1);
         const anchor = offset + frac * windowUs;
         const factor = e.deltaY > 0 ? 1.25 : 0.8;
         const newZoom = Math.min(Math.max(this.state.zoom * factor, 1e-4), 1);

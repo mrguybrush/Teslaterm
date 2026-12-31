@@ -17,30 +17,26 @@ export interface ConnectedDevicesProps {
 
 export class ConnectedDevices extends TTComponent<ConnectedDevicesProps, {}> {
     public render() {
-        const makeRow = (port: DeviceInfo, i: number) => <tr key={`suggestion-${i}`}>
-            {port.columns.map((col) => <td>{col}</td>)}
-            <td><Button size={"sm"} onClick={() => {
-                port.select();
-                this.props.close();
-            }}>Select</Button></td>
-        </tr>;
-        const table = <Table hover bordered>
-            <thead><tr>
-                {this.props.columnTitles.map((col) => <td>{col}</td>)}
-                <th></th>
-            </tr></thead>
-            <tbody>{this.props.rows.map(makeRow)}</tbody>
-        </Table>;
-        return <Modal
-            show={this.props.shown}
-            onHide={this.props.close}
-            size={"lg"}
-        >
-            <Modal.Header>Available devices</Modal.Header>
-            <Modal.Body>{table}</Modal.Body>
-            <Modal.Footer>
-                <Button onClick={this.props.close}>Close</Button>
-            </Modal.Footer>
+        const {columnTitles, rows} = this.props;
+        return <Modal show={this.props.shown} onHide={this.props.close} size={'lg'} centered>
+            <Modal.Header closeButton><Modal.Title>Connected devices</Modal.Title></Modal.Header>
+            <Modal.Body>
+                {rows.length === 0 ?
+                    <p className={'fx-muted'}>No device found. The list refreshes every ten seconds.</p> :
+                    <Table hover>
+                        <thead><tr>
+                            {columnTitles.map((title) => <th key={title}>{title}</th>)}
+                            <th/>
+                        </tr></thead>
+                        <tbody>{rows.map((row, i) => <tr key={i}>
+                            {row.columns.map((text, column) => <td key={column}>{text}</td>)}
+                            <td style={{textAlign: 'right'}}><Button size={'sm'} onClick={() => {
+                                row.select();
+                                this.props.close();
+                            }}>Select</Button></td>
+                        </tr>)}</tbody>
+                    </Table>}
+            </Modal.Body>
         </Modal>;
     }
 }

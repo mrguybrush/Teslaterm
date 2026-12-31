@@ -1,126 +1,80 @@
-.tt-connect-screen {
-    width: 100vw;
-    height: 100vh;
-    display: grid;
-    grid-template-columns: 60% auto;
-    /* Both columns size to their content and sit centered in the viewport instead of being
-       stretched to full height with everything glued to the top. */
-    align-items: center;
-}
+/* Connect screen and settings. */
+.fx-connect { display: grid; grid-template-columns: minmax(300px, 37fr) minmax(620px, 63fr); height: 100vh; }
+.fx-connect-hero { position: relative; overflow: hidden; background: radial-gradient(120% 80% at 50% 34%, #17211f 0, #0b0f0e 62%); }
+.fx-portrait { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-wordmark { position: absolute; left: 30px; bottom: 26px; color: #e9eeeb; font: 600 30px/1 var(--font-inst); letter-spacing: -.01em; }
+.fx-wordmark span { color: #e39257; }
 
-.tt-connect-form {
-    width: calc(min(500px, 50vw));
-    margin-left: auto;
-    margin-right: 2.5%;
-    padding-right: 2.5%;
-    padding-bottom: 40px;
-    max-height: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
-}
+.fx-connect-main { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 24px 30px 30px; }
+.fx-connect-head { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
+.fx-connect-head h1 { flex: 1 1 auto; font-size: 30px; white-space: nowrap; }
+.fx-connect-columns { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: start; gap: 14px; max-width: 1060px; }
+.fx-connect-form { display: grid; gap: 14px; }
+.fx-connect .fx-card { padding: 18px; }
+.fx-connect-form > .fx-card:first-child { display: grid; gap: 14px; }
 
-.tt-connect-sidebar {
-    max-height: 100%;
-    width: calc(min(400px, 40vw));
-    margin-left: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    overflow-y: auto;
-    padding-bottom: 20px;
-}
+.fx-form-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; }
+.fx-form-row > .form-label { margin: 0; font-size: 14px; }
+.fx-form-row .form-control[type=number] { max-width: 130px; }
+.fx-form-device { display: flex; gap: 8px; }
+.fx-form-device > .form-control { flex: 1 1 0; min-width: 0; }
+.fx-form-hint { margin: 1px 0 0 43px; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
+.fx-options { display: grid; gap: 14px; }
+.fx-options .fx-form-row { margin: 9px 0 0 43px; }
 
-.tt-connect-presets {
-    width: 100%;
+.fx-connect-button {
+    min-height: 52px;
+    border: 0;
+    border-radius: var(--r-m);
+    background: var(--copper-fill);
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .2);
+    color: var(--on-copper);
+    font: 600 20px/1 var(--font-inst);
 }
+.fx-connect-button:hover:not(:disabled) { background: var(--copper-hi); }
+.fx-connect-button:active:not(:disabled) { box-shadow: none; }
+.fx-connect-button:disabled { background: var(--raise-2); box-shadow: none; color: var(--ink-3); }
 
-.tt-connect-preset {
-    width: 100%;
-    margin-bottom: 5px;
-    display: flex;
-    align-items: center;
+.fx-presets { display: grid; gap: 14px; }
+.fx-presets header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fx-presets h2 { font-size: 19px; }
+.fx-presets p { margin: 0; font-size: 13.5px; }
+.fx-presets ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fx-presets li { display: flex; align-items: center; gap: 6px; padding: 9px 8px 9px 13px; border-radius: var(--r-m); background: var(--raise); }
+.fx-presets li > div { flex: 1 1 auto; min-width: 0; margin-right: 4px; line-height: 1.3; }
+.fx-presets li b, .fx-presets li span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-presets li b { font-weight: 600; }
+.fx-presets li span { font-size: 12.5px; }
+
+.fx-multiconnect { display: grid; grid-template-columns: 2fr 3fr; gap: 28px; }
+.fx-multiconnect h3 { margin-bottom: 10px; font-size: 16px; }
+
+.fx-settings { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 26px; min-height: 420px; }
+.fx-settings-nav { display: flex; flex-direction: column; gap: 3px; }
+.fx-settings-nav button { min-height: 38px; padding: 0 13px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--ink-2); font: 500 15px/1 var(--font-inst); text-align: left; }
+.fx-settings-nav button:hover { background: var(--raise); color: var(--ink); }
+.fx-settings-nav button[aria-pressed=true] { background: var(--copper-soft); color: var(--copper); }
+.fx-settings-page { display: flex; flex-direction: column; gap: 20px; max-height: calc(100vh - 220px); overflow-y: auto; }
+.fx-settings-page > p { margin: 0; }
+.fx-settings-page > .btn { align-self: flex-start; }
+.fx-setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: 18px; }
+.fx-setting b, .fx-setting-colors b { font-weight: 600; }
+.fx-setting p { margin: 2px 0 0; color: var(--ink-3); font-size: 13px; }
+.fx-setting-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.fx-setting-control .fx-seg { width: 190px; }
+.fx-setting-control .fx-num { min-width: 46px; text-align: right; }
+.fx-setting-colors > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 10px 0 14px; }
+.fx-setting-colors label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.fx-release-notes { max-height: 200px; margin: 0; padding: 12px; overflow-y: auto; border-radius: var(--r-m); background: var(--raise); color: var(--ink-2); font: 13px/1.5 var(--font-ui); white-space: pre-wrap; }
+
+@media (max-width: 1199px) {
+    .fx-connect { grid-template-columns: minmax(230px, 26fr) minmax(620px, 74fr); }
+    .fx-wordmark { left: 20px; bottom: 20px; font-size: 23px; }
+    .fx-connect-main { padding: 18px 20px; }
 }
-
-.tt-side-aligned {
-    display: flex;
-    height: min-content;
-    flex-direction: row;
-}
-
-.tt-align-left {
-    flex-grow: 1;
-}
-
-.tt-preset-list {
-    border: 2px gray solid;
-    padding: 2px 2px 40px;
-    overflow-y: auto;
-    margin-top: 10px;
-}
-
-.tt-connect-form-row {
-    margin-bottom: 5px;
-}
-
-.tt-connect-midi {
-    margin-top: 1rem;
-}
-
-.tt-advanced-settings {
-    margin-top: 10px;
-}
-
-.tt-app-settings {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    text-align: left;
-    gap: 0.75rem;
-}
-
-.tt-update-check-status {
-    margin-left: 0.75rem;
-    font-size: 0.9rem;
-}
-
-.tt-update-release-notes {
-    max-height: 220px;
-    max-width: 45rem;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    font-size: 0.85rem;
-    padding: 0.5rem 0.75rem;
-    margin: 0;
-    border: 1px solid rgba(128, 128, 128, 0.35);
-    border-radius: 4px;
-    background: rgba(128, 128, 128, 0.08);
-}
-
-.tt-update-download-progress {
-    /* .tt-app-settings is a flex column with align-items: flex-start, so without an explicit
-       width this shrinks to fit its own label text ("42%") instead of spanning a real bar. */
-    width: 20rem;
-    max-width: 100%;
-    margin-top: 0.5rem;
-}
-
-.tt-update-version-picker {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.tt-update-version-picker .form-select {
-    width: auto;
-    max-width: 20rem;
-}
-
-.tt-simulate-coils {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.tt-simulate-coils-count {
-    width: 5rem;
+@media (max-height: 780px) {
+    .fx-connect-main { padding-top: 16px; }
+    .fx-connect-head { margin-bottom: 14px; }
+    .fx-connect .fx-card { padding: 15px; }
+    .fx-connect-form, .fx-connect-form > .fx-card:first-child, .fx-options { gap: 11px; }
 }

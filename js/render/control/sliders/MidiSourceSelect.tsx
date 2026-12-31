@@ -1,16 +1,16 @@
-import React, {ReactElement} from "react";
-import {Button, Dropdown} from "react-bootstrap";
+import React from "react";
+import {Form} from "react-bootstrap";
 import {CoilID} from "../../../common/constants";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
-import {TTDropdown} from "../../TTDropdown";
 import {makePianoMidiRouter} from "../PianoMidiInput";
 import {findPreferredMidiInput, setPreferredMidiInput} from "./MidiInputPreference";
 import MIDIInput = WebMidi.MIDIInput;
 
 export interface MidiSelectProps {
+    label: string;
     coil?: CoilID;
     // Start with the input picked on the connect screen. Only for single-coil connections: with
     // multiple coils it would be ambiguous which of them the one picked device should play on.
@@ -43,6 +43,9 @@ class SimulatedMidiInput {
     }
 }
 
+// Real devices are identified by their Web MIDI id, simulated ones by this prefix and their name.
+const SIMULATED_PREFIX = 'simulated:';
+
 type SelectableInput = MIDIInput | SimulatedMidiInput;
 
 interface MidiSelectState {
@@ -52,6 +55,10 @@ interface MidiSelectState {
 }
 
 export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectState> {
+    // The same coil has one of these in the overview and one in its own tab
+    private static numInstances = 0;
+    private readonly instance = MidiSourceSelect.numInstances++;
+
     constructor(props) {
         super(props);
         this.state = {simulatedDeviceNames: []};
@@ -75,53 +82,30 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
         if (!this.state.access && this.state.simulatedDeviceNames.length === 0) {
             return <></>;
         }
-        const items: ReactElement[] = [
-            <Dropdown.Item
-                as={Button}
-                onClick={() => {
-                    this.rememberInput(undefined);
-                    this.setState((state) => {
-                        return {currentInput: this.selectInput(state, undefined)};
-                    });
-                }}
-                key={'none'}
-            >
-                None
-            </Dropdown.Item>,
-        ];
-        for (const name of this.state.simulatedDeviceNames) {
-            items.push(<Dropdown.Item
-                as={Button}
-                onClick={() => this.setState((state) => {
-                    return {currentInput: this.selectInput(state, new SimulatedMidiInput(name))};
-                })}
-                key={'simulated-' + name}
-            >
-                {name}
-            </Dropdown.Item>);
-        }
-        if (this.state.access) {
-            for (const input of this.state.access.inputs.values()) {
-                items.push(<Dropdown.Item
-                    as={Button}
-                    onClick={() => {
-                        this.rememberInput(input);
-                        this.setState((state) => {
-                            return {currentInput: this.selectInput(state, input)};
-                        });
-                    }}
-                    key={input.name}
-                >
-                    {input.name}
-                </Dropdown.Item>);
+        const current = this.state.currentInput;
+        const inputs = this.state.access ? [...this.state.access.inputs.values()] : [];
+        const value = (() => {
+            if (current instanceof SimulatedMidiInput) {
+                return SIMULATED_PREFIX + current.name;
             }
-        }
-        const title = (this.state.currentInput && this.state.currentInput.name) || 'Choose MIDI input';
-        return (
-            <TTDropdown title={title}>
-                {items}
-            </TTDropdown>
-        );
+            return current ? current.id : '';
+        })();
+        const id = `midi-input-${this.instance}`;
+        return <div className={'fx-rail-block fx-midi-input'}>
+          <Form.Label htmlFor={id}>{this.props.label}</Form.Label>
+          <Form.Select
+            size={'sm'}
+            id={id}
+            value={value}
+            onChange={(ev) => this.onSelected(ev.target.value)}
+        >
+            <option value={''}>None</option>
+            {this.state.simulatedDeviceNames.map((name) => (
+                <option value={SIMULATED_PREFIX + name} key={'simulated-' + name}>{name}</option>
+            ))}
+            {inputs.map((input) => <option value={input.id} key={input.id}>{input.name}</option>)}
+          </Form.Select>
+        </div>;
     }
 
     public componentWillUnmount() {
@@ -140,6 +124,17 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
             this.selectPreferredInput();
             this.forceUpdate();
         };
+    }
+
+    private onSelected(value: string) {
+        if (value.startsWith(SIMULATED_PREFIX)) {
+            const simulated = new SimulatedMidiInput(value.substring(SIMULATED_PREFIX.length));
+            this.setState({currentInput: this.selectInput(this.state, simulated)});
+        } else {
+            const input = value ? this.state.access?.inputs.get(value) : undefined;
+            this.rememberInput(input);
+            this.setState({currentInput: this.selectInput(this.state, input)});
+        }
     }
 
     private rememberInput(input?: MIDIInput) {

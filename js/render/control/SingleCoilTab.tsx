@@ -1,10 +1,20 @@
 import React from "react";
-import {Button, ButtonGroup} from "react-bootstrap";
+import {
+    BarChartSteps,
+    Bug,
+    CameraVideo,
+    GridFill,
+    MusicNoteList,
+    Sliders2Vertical,
+    Soundwave,
+    Terminal as TerminalIcon,
+} from "react-bootstrap-icons";
 import {CoilID} from "../../common/constants";
 import {ConnectionStatus, IUD3State} from "../../common/IPCConstantsToRenderer";
 import {TTConfig} from "../../common/TTConfig";
 import {SyncedUIConfig} from "../../common/UIConfig";
 import {TTComponent} from "../TTComponent";
+import {getCoilPhase} from "./CoilPhase";
 import {EqualizerPanel} from "./EqualizerPanel";
 import {GDTPanel} from "./GDTPanel";
 import {Gauges} from "./gauges/Gauges";
@@ -18,6 +28,7 @@ import {Sliders} from "./sliders/Sliders";
 import {Terminal} from "./Terminal";
 import {TelemetryDebugPanel} from "./TelemetryDebugPanel";
 import {Toasts, ToastsProps} from "./Toasts";
+import {DockSize, DockTool, ToolDock} from "./ToolDock";
 
 export type TabControlLevelBase<Single, Central> =
     ({ level: 'single-coil' | 'combined' } & Single) |
@@ -30,6 +41,7 @@ export interface SingleCoilTabProps {
     ttConfig: TTConfig;
     connectionStatus: ConnectionStatus;
     coil: CoilID;
+    coilName?: string;
     ud3State: IUD3State;
     toasts: ToastsProps;
     level: 'single-coil' | 'combined';
@@ -38,7 +50,7 @@ export interface SingleCoilTabProps {
     setDarkMode: (newVal: boolean) => any;
 }
 
-enum BottomPanelMode {
+enum Tool {
     terminal,
     midi_playlist,
     equalizer,
@@ -47,138 +59,92 @@ enum BottomPanelMode {
     frequency,
     gdt,
     debug,
-    none,
 }
 
+const TOOLS: Array<DockTool<Tool>> = [
+    {key: Tool.terminal, name: 'Terminal', icon: <TerminalIcon/>},
+    {key: Tool.midi_playlist, name: 'MIDI Playlist', icon: <MusicNoteList/>},
+    {key: Tool.piano, name: 'Piano', icon: <GridFill/>},
+    {key: Tool.equalizer, name: 'Equalizer', icon: <Sliders2Vertical/>},
+    {key: Tool.video, name: 'Flight Session', icon: <CameraVideo/>},
+    {key: Tool.frequency, name: 'Frequency', icon: <Soundwave/>},
+    {key: Tool.gdt, name: 'GDT', icon: <BarChartSteps/>},
+    {key: Tool.debug, name: 'Debug', icon: <Bug/>},
+];
+
 interface SingleCoilTabState {
-    bottomPanel: BottomPanelMode;
+    tool: Tool;
+    dockSize: DockSize;
     pianoActive: boolean;
 }
 
 export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTabState> {
     constructor(props) {
         super(props);
-        this.state = {bottomPanel: BottomPanelMode.terminal, pianoActive: false};
+        this.state = {dockSize: 'normal', pianoActive: false, tool: Tool.terminal};
     }
 
     public render() {
-        const bottomPanel = this.state.bottomPanel;
+        const {coil, config, connectionStatus, level, ud3State} = this.props;
+        const {dockSize, pianoActive} = this.state;
+        const phase = getCoilPhase(connectionStatus, ud3State);
+        // Nothing counts as open while the tools are folded away, so panels neither draw nor keep
+        // listening for keys that are not meant for them.
+        const openTool = dockSize === 'closed' ? undefined : this.state.tool;
+        const disabled = !this.props.allowInteraction;
         return (
-            <div className={'tt-coil-tab'}>
-                <div className={'tt-menu-bar'}>
-                    <MenuBar
-                        connectionStatus={this.props.connectionStatus}
-                        ttConfig={this.props.ttConfig}
-                        level={{level: this.props.level, coil: this.props.coil, state: this.props.ud3State}}
-                        returnToConnect={this.props.returnToConnect}
-                        darkMode={this.props.config.darkMode}
-                        setDarkMode={this.props.setDarkMode}
+            <div className={'fx-coil'}>
+                <MenuBar
+                    title={this.props.coilName || 'Unknown UD3'}
+                    phase={phase}
+                    connectionStatus={connectionStatus}
+                    ttConfig={this.props.ttConfig}
+                    level={{level, coil, state: ud3State}}
+                    returnToConnect={this.props.returnToConnect}
+                    darkMode={config.darkMode}
+                    setDarkMode={this.props.setDarkMode}
+                />
+                <div className={'fx-body'}>
+                    <Sliders
+                        disabled={disabled}
+                        enableMIDI={config.advancedOptions.enableMIDIInput}
+                        phase={phase}
+                        level={{level, coil, ud3State}}
                     />
-                </div>
-                <div className={'tt-terminal-and-gauges'}>
-                    <div className={'tt-terminal-container'}>
-                        <div
-                            className={'tt-scope-container'}
-                            style={bottomPanel === BottomPanelMode.none ? {height: 'calc(100% - 30px)'} : undefined}
-                        >
-                            <Oscilloscope coil={this.props.coil} voltagePhases={this.props.config.voltagePhases}/>
-                            <Sliders
-                                disabled={!this.props.allowInteraction}
-                                enableMIDI={this.props.config.advancedOptions.enableMIDIInput}
-                                level={{level: this.props.level, coil: this.props.coil, ud3State: this.props.ud3State}}
-                            />
+                    <main className={'fx-stage'}>
+                        <div className={'fx-scope-area' + (dockSize === 'full' ? ' gone' : '')}>
+                            <Oscilloscope coil={coil} voltagePhases={config.voltagePhases}/>
                         </div>
-                        <ButtonGroup className={'tt-terminal-header'}>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.terminal ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.terminal})}
-                            >
-                                Terminal
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.midi_playlist ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.midi_playlist})}
-                            >
-                                MIDI Playlist
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.equalizer ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.equalizer})}
-                            >
-                                Equalizer
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.video ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.video})}
-                            >
-                                Flight Session
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.piano ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.piano})}
-                            >
-                                Piano
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.frequency ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.frequency})}
-                            >
-                                Frequency
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.gdt ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.gdt})}
-                            >
-                                GDT
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.debug ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.debug})}
-                            >
-                                Debug
-                            </Button>
-                            <Button
-                                variant={bottomPanel === BottomPanelMode.none ? 'primary' : 'secondary'}
-                                size={'sm'}
-                                onClick={() => this.setState({bottomPanel: BottomPanelMode.none})}
-                            >
-                                Hide
-                            </Button>
-                        </ButtonGroup>
-                        {bottomPanel === BottomPanelMode.terminal && <Terminal
-                            disabled={!this.props.allowInteraction}
-                            coil={this.props.coil}
-                        />}
-                        {bottomPanel === BottomPanelMode.midi_playlist &&
-                            <MidiPlaylistPanel disabled={!this.props.allowInteraction}/>}
-                        {bottomPanel === BottomPanelMode.equalizer &&
-                            <EqualizerPanel coil={this.props.coil}/>}
-                        {bottomPanel === BottomPanelMode.video &&
-                            <VideoPanel config={this.props.config} coil={this.props.coil}/>}
-                        <PianoPanel
-                            coil={this.props.coil}
-                            multicoil={this.props.level === 'single-coil'}
-                            disabled={!this.props.allowInteraction}
-                            active={this.state.pianoActive}
-                            setActive={(pianoActive) => this.setState({pianoActive})}
-                            visible={bottomPanel === BottomPanelMode.piano}
-                            autonomousPresets={this.props.config.autonomousPresets}
-                        />
-                        {bottomPanel === BottomPanelMode.frequency &&
-                            <FrequencyScopePanel coil={this.props.coil}/>}
-                        <GDTPanel coil={this.props.coil} visible={bottomPanel === BottomPanelMode.gdt}/>
-                        {bottomPanel === BottomPanelMode.debug &&
-                            <TelemetryDebugPanel coil={this.props.coil}/>}
-                    </div>
-                    <Gauges coil={this.props.coil}/>
+                        <ToolDock
+                            tools={TOOLS.map((tool) => (
+                                tool.key === Tool.piano ? {...tool, active: pianoActive} : tool
+                            ))}
+                            selected={this.state.tool}
+                            select={(tool) => this.setState((old) => (
+                                {dockSize: old.dockSize === 'closed' ? 'normal' : old.dockSize, tool}
+                            ))}
+                            size={dockSize}
+                            setSize={(newSize) => this.setState({dockSize: newSize})}
+                        >
+                            <Terminal disabled={disabled} coil={coil} visible={openTool === Tool.terminal}/>
+                            {openTool === Tool.midi_playlist && <MidiPlaylistPanel disabled={disabled}/>}
+                            {openTool === Tool.equalizer && <EqualizerPanel coil={coil}/>}
+                            {openTool === Tool.video && <VideoPanel config={config} coil={coil}/>}
+                            <PianoPanel
+                                coil={coil}
+                                multicoil={level === 'single-coil'}
+                                disabled={disabled}
+                                active={pianoActive}
+                                setActive={(newActive) => this.setState({pianoActive: newActive})}
+                                visible={openTool === Tool.piano}
+                                autonomousPresets={config.autonomousPresets}
+                            />
+                            {openTool === Tool.frequency && <FrequencyScopePanel coil={coil}/>}
+                            <GDTPanel coil={coil} visible={openTool === Tool.gdt}/>
+                            {openTool === Tool.debug && <TelemetryDebugPanel coil={coil}/>}
+                        </ToolDock>
+                    </main>
+                    <Gauges coil={coil}/>
                 </div>
                 <Toasts {...this.props.toasts}/>
             </div>

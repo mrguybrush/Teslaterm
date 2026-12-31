@@ -1,5 +1,4 @@
 import React from "react";
-import {Button} from "react-bootstrap";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../../common/IPCConstantsToMain";
 import {FaderID, IPC_CONSTANTS_TO_RENDERER, SongListData} from "../../../../common/IPCConstantsToRenderer";
 import {
@@ -50,28 +49,29 @@ export class Mixer extends TTComponent<MixerProps, MixerState> {
     }
 
     public render() {
-        const elements =  this.state.currentLayer === 'songList' ?
-            [<Playlist {...this.state.songList}/>] :
-            this.state.faders.specificFaders.map((state, i) => this.makeFader(state, i));
-        return <div className={'tt-mixer'}>
-            <div className={'tt-mixer-border-box'} style={{display: 'flex', flexDirection: 'row'}}>
-                {...elements}
+        const showSongs = this.state.currentLayer === 'songList';
+        return <section className={'fx-card fx-mixer'} aria-label={'Mixer'}>
+            <div className={'fx-mixer-layers'} role={'group'} aria-label={'Mixer view'}>
+                {this.state.songList && this.makeLayerButton('songList', 'Song list')}
+                {this.makeLayerButton('coilMaster', 'By coil')}
+                {this.makeLayerButton('voiceMaster', 'By channel')}
+                {this.props.coils.map((coil) => this.makeLayerButton(coil.id, coil.name || 'Unknown'))}
             </div>
-            <div style={{flex: '1 0 auto'}}/>
-            <div className={'tt-mixer-border-box'}>
+            {showSongs ?
+                <Playlist {...this.state.songList}/> :
+                <div className={'fx-mixer-strips'}>
+                    {this.state.faders.specificFaders.map((state, i) => (
+                        <React.Fragment key={i}>{this.makeFader(state, i)}</React.Fragment>
+                    ))}
+                </div>}
+            <div className={'fx-mixer-master'}>
                 {this.makeFader({
                     key: {},
                     title: 'Master',
                     volume: {volumePercent: this.state.faders.masterVolumePercent, muted: false},
                 }, -1, false)}
             </div>
-            <div className={'tt-mixer-selector'}>
-                {this.state.songList && this.makeLayerButton('songList', 'Song List')}
-                {this.makeLayerButton('coilMaster', "By Coil")}
-                {this.makeLayerButton('voiceMaster', "By Channel")}
-                {...this.props.coils.map((coil) => this.makeLayerButton(coil.id, coil.name || 'Unknown'))}
-            </div>
-        </div>;
+        </section>;
     }
 
     private setVolume(fader: FaderID, volume: VolumeUpdate) {
@@ -139,13 +139,14 @@ export class Mixer extends TTComponent<MixerProps, MixerState> {
     }
 
     private makeLayerButton(layer: MixerLayer | 'songList', text: string) {
-        return <Button
+        return <button
+            type={'button'}
+            key={layer}
+            aria-pressed={this.state.currentLayer === layer}
             onClick={() => {
                 this.setState({currentLayer: layer});
                 processIPC.send(IPC_CONSTANTS_TO_MAIN.centralTab.setMixerLayer, layer);
             }}
-            style={{width: '100%'}}
-            disabled={this.state.currentLayer === layer}
-        >{text}</Button>;
+        >{text}</button>;
     }
 }

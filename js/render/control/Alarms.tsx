@@ -15,12 +15,15 @@ export class Alarms extends TTComponent<AlarmProps, {}> {
             <div className={'tt-modal-scrollable'}>
                 {this.makeTable()}
             </div>
-            <Button onClick={this.props.close}>Close</Button>
+            <div className={'fx-dialog-actions'}>
+                <span className={'fx-top-spacer'}/>
+                <Button variant={'secondary'} onClick={this.props.close}>Close</Button>
+            </div>
         </>;
     }
 
     private makeTable() {
-        return <Table bordered>
+        return <Table>
             <thead>
             <tr>
                 <th>Time</th>
@@ -44,22 +47,22 @@ export class Alarms extends TTComponent<AlarmProps, {}> {
                 break;
             case UD3AlarmLevel.warn:
                 levelName = 'warn';
-                cssClass = 'bg-warning';
+                cssClass = 'fx-level-warn';
                 break;
             case UD3AlarmLevel.alarm:
                 levelName = 'alarm';
-                cssClass = 'bg-danger';
+                cssClass = 'fx-level-alarm';
                 break;
             case UD3AlarmLevel.critical:
                 levelName = 'critical';
-                cssClass = 'bg-danger';
+                cssClass = 'fx-level-alarm';
                 break;
         }
         return <tr key={id}>
-            <td className={cssClass}>{alarm.timestamp}</td>
-            <td className={cssClass}>{levelName}</td>
-            <td className={cssClass}>{alarm.message}</td>
-            <td className={cssClass}>{alarm.value || ''}</td>
+            <td>{alarm.timestamp}</td>
+            <td><span className={'fx-level ' + cssClass}>{levelName}</span></td>
+            <td>{alarm.message}</td>
+            <td>{alarm.value || ''}</td>
         </tr>;
     }
 }

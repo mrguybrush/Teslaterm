@@ -5,8 +5,6 @@ import {isShownAsDial} from "../../../common/TelemetryVisibility";
 import {TTComponent} from "../../TTComponent";
 import {Gauge, GaugeProps} from "./Gauge";
 
-export const NUM_GAUGES = 7;
-
 export interface GaugesProps {
     coil: CoilID;
 }
@@ -15,23 +13,15 @@ interface GaugeState {
     gauges: GaugeProps[];
 }
 
+// For values arriving before (or without) a description of their meter
+function makePlaceholder(meterId: number): MeterConfig {
+    return {max: 10, meterId, min: 0, name: `Meter ${meterId}`, scale: 1};
+}
+
 export class Gauges extends TTComponent<GaugesProps, GaugeState> {
     constructor(props: any) {
         super(props);
-        const gauges: GaugeProps[] = [];
-        for (let i = 0; i < NUM_GAUGES; ++i) {
-            gauges.push({
-                config: {
-                    max: 10,
-                    meterId: i,
-                    min: 0,
-                    name: "Meter " + i,
-                    scale: 1,
-                },
-                value: 0,
-            });
-        }
-        this.state = {gauges};
+        this.state = {gauges: []};
     }
 
     public componentDidMount() {
@@ -50,12 +40,7 @@ export class Gauges extends TTComponent<GaugesProps, GaugeState> {
             this.setState((oldState) => {
                 const newGauges: GaugeProps[] = [...oldState.gauges];
                 for (const [id, value] of Object.entries(update.values)) {
-                    if (!newGauges[id]) {
-                        console.warn(`Invalid gauge ${id}`);
-                        continue;
-                    }
-                    const config = newGauges[id].config;
-                    newGauges[id] = {value, config};
+                    newGauges[id] = {value, config: newGauges[id]?.config || makePlaceholder(Number(id))};
                 }
                 return {gauges: newGauges};
             });
@@ -66,8 +51,11 @@ export class Gauges extends TTComponent<GaugesProps, GaugeState> {
         // Meter ids above this component's own slots leave gaps in the array (the UD3 numbers the
         // GDT panel's channels well past the dials), so entries can legitimately be missing.
         const shown = this.state.gauges.filter((p) => p !== undefined && isShownAsDial(p.config.name));
-        return <div className={'tt-gauges'}>
-            {shown.map((p, i) => <Gauge {...p} key={p.config.meterId ?? i}/>)}
+        if (shown.length === 0) {
+            return <div className={'fx-meters'}><div className={'fx-empty'}>Waiting for meters</div></div>;
+        }
+        return <div className={'fx-meters'}>
+            {shown.map((p, i) => <Gauge {...p} holdPeak={true} key={p.config.meterId ?? i}/>)}
         </div>;
     }
 }

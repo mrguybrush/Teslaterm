@@ -4,8 +4,10 @@ import DropdownMenu from "react-bootstrap/DropdownMenu";
 import {TTComponent} from "./TTComponent";
 
 export interface DropdownProps {
-    children: React.JSX.Element[];
-    title: string;
+    children: React.ReactNode;
+    title: React.ReactNode;
+    // Opens towards the left, for menus sitting at the right edge of the window.
+    alignEnd?: boolean;
 }
 
 interface DropdownState {
@@ -40,8 +42,13 @@ export class TTDropdown extends TTComponent<DropdownProps, DropdownState> {
     }
 
     render() {
-        return <div className={'dropdown' + (this.state.shown ? ' show' : '')} ref={this.containerRef}>
+        return <div
+            className={'dropdown' + (this.state.shown ? ' show' : '')}
+            ref={this.containerRef}
+            onKeyDown={(ev) => ev.key === 'Escape' && this.setState({shown: false})}
+        >
             <Button
+                variant={'secondary'}
                 onClick={() => this.setState(oldState => ({shown: !oldState.shown}))}
                 className={'dropdown-toggle'}
                 aria-expanded={this.state.shown}
@@ -51,6 +58,7 @@ export class TTDropdown extends TTComponent<DropdownProps, DropdownState> {
             <DropdownMenu
                 show={this.state.shown}
                 onClick={() => this.setState({shown: false})}
+                style={this.props.alignEnd ? {left: 'auto', right: 0} : undefined}
             >
                 {this.props.children}
             </DropdownMenu>

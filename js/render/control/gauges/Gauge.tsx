@@ -1,107 +1,101 @@
-import 'justgage/dist/justgage';
 import React from "react";
 import {MeterConfig} from "../../../common/IPCConstantsToRenderer";
-
-import {DarkModeContext} from "../../DarkModeContext";
-import {TTComponent} from "../../TTComponent";
 
 export interface GaugeProps {
     value: number;
     config: MeterConfig;
 }
 
-const DARK_GAUGE_PROPS = {
-    gaugeColor: '#575757',
-    labelFontColor: 'white',
-    valueFontColor: 'white',
-};
+export interface GaugeDisplayProps extends GaugeProps {
+    // Keeps a mark at the highest value seen. Only makes sense for live data, not when scrubbing
+    // back and forth through a recording.
+    holdPeak?: boolean;
+}
 
-export class Gauge extends TTComponent<GaugeProps, {}> {
-    public static contextType = DarkModeContext;
+interface GaugeState {
+    peak?: number;
+}
 
-    private static nextId: number = 0;
-    public declare context: React.ContextType<typeof DarkModeContext>;
-    private readonly id: string;
-    private gauge?: JustGage;
-    private readonly ref: React.RefObject<HTMLDivElement>;
-    private observer?: ResizeObserver;
+const CENTER_X = 60;
+const CENTER_Y = 57;
+const RADIUS = 46;
+const START_DEG = 150;
+const SEGMENTS = 40;
+const SEGMENT_DEG = 240 / SEGMENTS;
+const SEGMENT_GAP_DEG = 2;
 
-    public constructor(props: any) {
+function pointAt(deg: number) {
+    const rad = deg * Math.PI / 180;
+    return `${(CENTER_X + RADIUS * Math.cos(rad)).toFixed(2)} ${(CENTER_Y + RADIUS * Math.sin(rad)).toFixed(2)}`;
+}
+
+/** Arc over the given segments; its dashes line up with the segments whatever its length. */
+function segmentArc(from: number, count: number) {
+    const start = START_DEG + from * SEGMENT_DEG;
+    const sweep = count * SEGMENT_DEG;
+    return {
+        d: `M${pointAt(start)} A${RADIUS} ${RADIUS} 0 ${sweep > 180 ? 1 : 0} 1 ${pointAt(start + sweep)}`,
+        pathLength: sweep,
+        strokeDasharray: `${SEGMENT_DEG - SEGMENT_GAP_DEG} ${SEGMENT_GAP_DEG}`,
+    };
+}
+
+const TRACK = segmentArc(0, SEGMENTS);
+
+// Readings span everything from a duty cycle in percent to an ontime in the tens of thousands, so a
+// fixed number of decimals would either lose resolution or not fit the dial.
+export function formatReading(value: number | undefined): string {
+    if (value === undefined || !Number.isFinite(value)) {
+        return '–';
+    }
+    const magnitude = Math.abs(value);
+    if (magnitude >= 1000) {
+        return value.toFixed(0);
+    }
+    return magnitude >= 100 ? value.toFixed(1) : value.toFixed(2);
+}
+
+export function gaugeFraction({config, value}: GaugeProps): number {
+    const span = config.max - config.min;
+    return span > 0 && Number.isFinite(value) ? Math.max(0, Math.min(1, (value - config.min) / span)) : 0;
+}
+
+/** A dial built from forty segments, like the turns of a winding. */
+export class Gauge extends React.Component<GaugeDisplayProps, GaugeState> {
+    public static getDerivedStateFromProps(props: GaugeDisplayProps, state: GaugeState): Partial<GaugeState> | null {
+        if (!props.holdPeak || !Number.isFinite(props.value)) {
+            return null;
+        }
+        return state.peak === undefined || props.value > state.peak ? {peak: props.value} : null;
+    }
+
+    public constructor(props: GaugeDisplayProps) {
         super(props);
-        this.id = "tt-gauge-" + Gauge.nextId;
-        ++Gauge.nextId;
-        this.ref = React.createRef();
-    }
-
-    public componentDidMount() {
-        this.reInit();
-        if (this.ref.current) {
-            this.observer = new ResizeObserver( () => this.reInit());
-            this.observer.observe(this.ref.current);
-        }
-    }
-
-    public componentDidUpdate() {
-        if (!this.ref.current || this.ref.current.offsetHeight < 10 || this.ref.current.offsetWidth < 10) {
-            return;
-        }
-        if (this.gauge) {
-            const newConfig = this.props.config;
-            const oldConfig = this.gauge.config;
-            const configChanged = newConfig.min !== oldConfig.min ||
-                newConfig.max !== oldConfig.max ||
-                newConfig.name !== oldConfig.label;
-            if (configChanged) {
-                this.gauge.refresh(
-                    this.props.value, this.props.config.max, this.props.config.min, this.props.config.name,
-                );
-            } else if (this.props.value !== this.gauge.config.value) {
-                this.gauge.refresh(this.props.value);
-            }
-        }
-    }
-
-    public componentWillUnmount() {
-        super.componentWillUnmount();
-        // disconnect() (not unobserve()) guarantees no already-queued callback can still fire
-        // after this component is gone - a stale one calling reInit() post-unmount would create
-        // a second JustGage instance fighting the destroyed one over the same DOM id.
-        if (this.observer) {
-            this.observer.disconnect();
-            this.observer = undefined;
-        }
-        if (this.gauge) {
-            (this.gauge as any).destroy();
-            this.gauge = undefined;
-        }
+        this.state = {};
     }
 
     public render() {
-        return <div id={this.id} className={'tt-gauge'} ref={this.ref}/>;
-    }
-
-    private reInit() {
-        // The ResizeObserver also fires while the container is still mid-reflow at zero size
-        // (e.g. right when a new coil's column gets added to the telemetry grid) - creating a
-        // JustGage against a zero-size element leaves its internal Raphael state incomplete,
-        // and a later destroy()/refresh() against that broken instance throws. Skip and wait for
-        // the next observer callback, which fires again once the container has a real size.
-        if (!this.ref.current || this.ref.current.offsetHeight < 10 || this.ref.current.offsetWidth < 10) {
-            return;
-        }
-        if (this.gauge) {
-            (this.gauge as any).destroy();
-        }
-        this.gauge = new JustGage({
-            id: this.id,
-            label: this.props.config.name,
-            max: this.props.config.max,
-            min: this.props.config.min,
-            decimals: 2,
-            refreshAnimationTime: 0,
-            startAnimationTime: 0,
-            value: this.props.value,
-            ...(this.context.valueOf() ? DARK_GAUGE_PROPS : {}),
-        });
+        const {config, holdPeak, value} = this.props;
+        const fraction = gaugeFraction(this.props);
+        const lit = Math.round(fraction * SEGMENTS);
+        const peak = holdPeak ? this.state.peak : undefined;
+        const peakSegment = peak === undefined ? 0 : Math.round(gaugeFraction({config, value: peak}) * SEGMENTS);
+        const level = fraction > .9 ? ' over' : fraction > .75 ? ' high' : '';
+        const range = `${config.name} ${formatReading(value)} (${config.min} to ${config.max})`;
+        return <div
+            className={'tt-gauge' + level}
+            title={peak === undefined ? range : `${range}\nPeak ${formatReading(peak)}, click to reset`}
+            onClick={holdPeak ? () => this.setState({peak: value}) : undefined}
+        >
+            <svg viewBox={'8 5 104 83'} aria-hidden={true}>
+                <path className={'tt-gauge-track'} {...TRACK}/>
+                {lit > 0 && <path className={'tt-gauge-fill'} {...segmentArc(0, lit)}/>}
+                {peakSegment > lit && <path className={'tt-gauge-peak'} {...segmentArc(peakSegment - 1, 1)}/>}
+                <text className={'tt-gauge-value'} x={CENTER_X} y={65}>{formatReading(value)}</text>
+                <text className={'tt-gauge-limit'} x={33} y={87}>{config.min}</text>
+                <text className={'tt-gauge-limit'} x={87} y={87}>{config.max}</text>
+            </svg>
+            {config.name && <div className={'tt-gauge-name'}>{config.name}</div>}
+        </div>;
     }
 }

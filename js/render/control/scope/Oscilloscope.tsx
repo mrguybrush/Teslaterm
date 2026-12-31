@@ -1,5 +1,6 @@
 import React from "react";
 import {CloseButton, Nav, Tab} from "react-bootstrap";
+import {ArrowCounterclockwise, PauseFill, PlayFill} from "react-bootstrap-icons";
 import {CoilID} from "../../../common/constants";
 import {MediaFileType, PlayerActivity} from "../../../common/MediaTypes";
 import {isShownAsTrace} from "../../../common/TelemetryVisibility";
@@ -16,9 +17,8 @@ import {TTComponent} from "../../TTComponent";
 import {ControlledDraw, ControlledDrawProps, DrawCommand} from "./ControlledDraw";
 import {MediaProgress} from "./MediaProgress";
 import {applyRangeOverride, voltagePerDivFor} from "./RangeOverride";
-import {ScopeSettings} from "./ScopeSettings";
-import {ScopeStatistics} from "./ScopeStatistics";
-import {NUM_VERTICAL_DIVS, OscilloscopeTrace, TraceConfig} from "./Trace";
+import {ScopeChannels, toggleInSet} from "./ScopeChannels";
+import {OscilloscopeTrace, TraceConfig} from "./Trace";
 import {VoltagePhaseSelect} from "./VoltagePhaseSelect";
 import {Traces} from "./Traces";
 
@@ -34,6 +34,10 @@ interface OscilloscopeState {
     media: MediaState;
     controlledDraws: ControlledDrawProps[];
     selectedTab: number;
+    // Names of channels whose line is switched off
+    hidden: ReadonlySet<string>;
+    // What the display is frozen at while on hold; the live traces keep running underneath
+    heldTraces?: Array<OscilloscopeTrace | undefined>;
 }
 
 export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeState> {
@@ -45,6 +49,7 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
         }
         this.state = {
             controlledDraws: [],
+            hidden: new Set(),
             media: {progress: 0, state: PlayerActivity.idle, title: "", type: MediaFileType.none},
             selectedTab: 0,
             traces,
@@ -103,7 +108,7 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
                     onSelect={(key) => this.setState({selectedTab: parseInt(key)})}
                     activeKey={this.state.selectedTab}
                 >
-                    <div className={'tt-tabs-full'}>
+                    <div className={'fx-plots'}>
                         {this.makeTabRow()}
                         {this.makeTabContents()}
                     </div>
@@ -113,22 +118,20 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
     }
 
     private makeTabContents(): React.JSX.Element {
-        return <div className={'tt-tabs-body'}>
-            <Tab.Content>
-                <Tab.Pane eventKey={0} className={'tt-tabs-body-inner'} key={0}>
-                    {this.state.selectedTab === 0 && this.makeMainScope()}
-                </Tab.Pane>
-                {Oscilloscope.numbersTo(this.state.controlledDraws.length).map((i) => this.makeControlledContent(i))}
-            </Tab.Content>
-        </div>;
+        return <Tab.Content>
+            <Tab.Pane eventKey={0} key={0}>
+                {this.state.selectedTab === 0 && this.makeMainScope()}
+            </Tab.Pane>
+            {Oscilloscope.numbersTo(this.state.controlledDraws.length).map((i) => this.makeControlledContent(i))}
+        </Tab.Content>;
     }
 
     private makeControlledContent(index: number): React.JSX.Element {
         const key = index + 1;
-        return <Tab.Pane eventKey={key} className={'tt-tabs-body-inner'} key={key}>
+        return <Tab.Pane eventKey={key} key={key}>
             {
                 key === this.state.selectedTab &&
-				<div className={'tt-controlled-draw'}>
+				<div className={'tt-controlled-draw fx-glass'}>
 					<ControlledDraw {...this.state.controlledDraws[index]}/>
 				</div>
             }
@@ -136,7 +139,7 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
     }
 
     private makeTabRow(): React.JSX.Element {
-        return <div className={'tt-tabs-top'}>
+        return <div>
             <Nav variant="tabs">
                 <Nav.Item key={0}>
                     <Nav.Link eventKey={0} href="#">
@@ -172,19 +175,46 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
         const realTraces = this.state.traces.filter(
             (t) => t !== undefined && isShownAsTrace(t.config.name),
         );
+        const held = this.state.heldTraces?.filter((t) => t !== undefined && isShownAsTrace(t.config.name));
+        const shown = held || realTraces;
+        const {hidden} = this.state;
         return <div className={'tt-scope'}>
-            <div className={'tt-scope-top-row'}>
+            <div className={'fx-scope-bar'}>
                 <MediaProgress {...this.state.media}/>
                 <VoltagePhaseSelect voltagePhases={this.props.voltagePhases}/>
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn'}
+                    aria-pressed={held !== undefined}
+                    aria-label={'Hold display'}
+                    title={held ? 'Continue live display' : 'Hold the display. Telemetry keeps being recorded.'}
+                    onClick={() => this.setState((state) => (
+                        {heldTraces: state.heldTraces ? undefined : state.traces}
+                    ))}
+                >{held ? <PlayFill/> : <PauseFill/>}</button>
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn'}
+                    aria-label={'Reset min and max'}
+                    title={'Reset min and max'}
+                    onClick={() => this.setState((state) => (
+                        {traces: state.traces.map((t) => t && t.withClearedStats())}
+                    ))}
+                ><ArrowCounterclockwise/></button>
             </div>
-            <div className={'tt-scope-middle-row'}>
-                <Traces traces={realTraces}/>
-                <ScopeSettings traces={realTraces}/>
-            </div>
-            <ScopeStatistics
-                traces={realTraces}
-                clearStats={() => this.setState({traces: this.state.traces.map((t) => t && t.withClearedStats())})}
+            <ScopeChannels
+                traces={shown}
+                hidden={hidden}
+                toggle={(name) => this.setState((state) => ({hidden: toggleInSet(state.hidden, name)}))}
             />
+            <div className={'fx-glass'}>
+                <Traces traces={shown.filter((t) => !hidden.has(t.config.name))}/>
+                {shown.length === 0 && <div className={'fx-glass-note'}>
+                    <b>No signal</b>
+                    Curves appear as soon as the coil sends telemetry.
+                </div>}
+                {held && <span className={'fx-hold'}>Hold</span>}
+            </div>
         </div>;
     }
 

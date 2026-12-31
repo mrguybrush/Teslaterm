@@ -2,7 +2,7 @@ import * as fs from "fs";
 import {ArrayBufferTarget, Muxer} from "mp4-muxer";
 import {pathToFileURL} from "url";
 import {isShownAsDial} from "../../common/TelemetryVisibility";
-import {GaugeProps} from "../control/gauges/Gauge";
+import {formatReading, gaugeFraction, GaugeProps} from "../control/gauges/Gauge";
 import {scopeColors} from "../control/scope/ScopeColors";
 import {OscilloscopeTrace} from "../control/scope/Trace";
 import {Traces} from "../control/scope/Traces";
@@ -18,6 +18,11 @@ const RESOLUTIONS: Record<ExportResolution, {width: number; height: number}> = {
     full_hd: {height: 1080, width: 1920},
     hd_ready: {height: 720, width: 1280},
 };
+
+// Background and grid follow the scope colours from the settings; the lettering is made for dark ones.
+const TEXT = '#d6e0dc';
+const TEXT_MUTED = '#8b9a95';
+const FONT = 'Bahnschrift, sans-serif';
 
 // The whole layout below (panel widths, margins, font sizes) was designed against this canvas
 // height. Every selectable resolution scales those same proportions up or down from here instead
@@ -240,7 +245,7 @@ function drawCameraPanel(
     layout: Layout,
 ) {
     ctx.save();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#060908';
     ctx.fillRect(startX, 0, layout.cameraPanelWidth, layout.canvasHeight);
     if (video && showFrame && video.videoWidth > 0) {
         // Letterboxed rather than stretched or cropped - the point of including the camera is to
@@ -250,8 +255,8 @@ function drawCameraPanel(
         const h = video.videoHeight * scale;
         ctx.drawImage(video, startX + (layout.cameraPanelWidth - w) / 2, (layout.canvasHeight - h) / 2, w, h);
     } else {
-        ctx.fillStyle = '#666';
-        ctx.font = `${Math.round(14 * layout.fontScale)}px sans-serif`;
+        ctx.fillStyle = TEXT_MUTED;
+        ctx.font = `${Math.round(14 * layout.fontScale)}px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.fillText('No camera footage yet', startX + layout.cameraPanelWidth / 2, layout.canvasHeight / 2);
         ctx.textAlign = 'left';
@@ -259,63 +264,50 @@ function drawCameraPanel(
     ctx.restore();
 }
 
-// JustGage's default level colours, so an exported dial reads the same way the live one does.
+// Same thresholds and colours as the live dials
 function gaugeColor(fraction: number): string {
-    if (fraction < 0.5) {
-        return '#a9d70b';
+    if (fraction > 0.9) {
+        return '#cf352f';
     }
-    return fraction < 0.8 ? '#f9c802' : '#ff0000';
+    return fraction > 0.75 ? '#e6b84a' : '#6fc2a9';
 }
 
-// Gauge readings span everything from a duty cycle in percent to an ontime in the tens of
-// thousands, so a fixed number of decimals would either lose resolution or overflow the dial.
-function formatGaugeValue(value: number): string {
-    const magnitude = Math.abs(value);
-    if (magnitude >= 1000) {
-        return value.toFixed(0);
-    }
-    return magnitude >= 100 ? value.toFixed(1) : value.toFixed(2);
-}
-
-// The live dials are JustGage instances rendering SVG into the DOM, which is of no use when the
-// frame has to end up on a canvas - so they are redrawn here with the same arc-and-label shape
-// rather than being reduced to the line of plain text this used to emit.
+// The live dials are SVG elements in the DOM, which are of no use when the frame has to end up on a
+// canvas - so they are redrawn here with the same segmented arc.
 function drawGauge(
     ctx: CanvasRenderingContext2D, gauge: GaugeProps, x: number, y: number, w: number, h: number, scale: number,
 ) {
     const {config, value} = gauge;
-    const span = config.max - config.min;
-    const fraction = span > 0 ? Math.max(0, Math.min(1, (value - config.min) / span)) : 0;
+    const fraction = gaugeFraction(gauge);
     const labelHeight = Math.round(12 * scale);
     const cx = x + w / 2;
-    // Leaves room under the arc for the value and the channel name.
-    const radius = Math.max(6, Math.min(w * 0.38, (h - labelHeight * 2.2) * 0.62));
-    const cy = y + radius + Math.round(4 * scale);
-    // Three quarters of a circle, opening at the bottom.
-    const start = Math.PI * 0.75;
-    const sweep = Math.PI * 1.5;
+    // Two thirds of a circle reach half a radius below the centre, and the name goes below that.
+    const radius = Math.max(6, Math.min(w * 0.38, (h - labelHeight * 2) / 1.7));
+    const cy = y + radius * 1.1 + Math.round(2 * scale);
+    // Two thirds of a circle, opening at the bottom.
+    const start = Math.PI * 5 / 6;
+    const sweep = Math.PI * 4 / 3;
+    const segments = 40;
+    const segment = sweep / segments;
 
     ctx.save();
     ctx.lineCap = 'butt';
-    ctx.lineWidth = Math.max(2, radius * 0.26);
-    ctx.strokeStyle = '#d0d0d0';
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, start, start + sweep);
-    ctx.stroke();
-    if (fraction > 0) {
-        ctx.strokeStyle = gaugeColor(fraction);
+    ctx.lineWidth = Math.max(2, radius * 0.2);
+    const lit = Math.round(fraction * segments);
+    for (let i = 0; i < segments; ++i) {
+        ctx.strokeStyle = i < lit ? gaugeColor(fraction) : '#2d3734';
         ctx.beginPath();
-        ctx.arc(cx, cy, radius, start, start + sweep * fraction);
+        ctx.arc(cx, cy, radius, start + i * segment, start + (i + 2 / 3) * segment);
         ctx.stroke();
     }
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#333';
-    ctx.font = `bold ${Math.round(12 * scale)}px sans-serif`;
-    ctx.fillText(formatGaugeValue(value), cx, cy + Math.round(4 * scale));
-    ctx.fillStyle = '#666';
-    ctx.font = `${Math.round(10 * scale)}px sans-serif`;
-    ctx.fillText(config.name, cx, cy + radius + labelHeight);
+    ctx.fillStyle = TEXT;
+    ctx.font = `600 ${Math.round(14 * scale)}px ${FONT}`;
+    ctx.fillText(formatReading(value), cx, cy + Math.round(4 * scale));
+    ctx.fillStyle = TEXT_MUTED;
+    ctx.font = `${Math.round(11 * scale)}px ${FONT}`;
+    ctx.fillText(config.name, cx, cy + radius * 0.6 + labelHeight);
     ctx.restore();
 }
 
@@ -351,8 +343,8 @@ async function drawFrame(
         drawCameraPanel(ctx, cameraVideo, layout.scopeWidth + layout.legendWidth, videoSeconds >= 0, layout);
     }
 
-    ctx.fillStyle = '#888';
-    ctx.font = `${Math.round(16 * layout.fontScale)}px sans-serif`;
+    ctx.fillStyle = TEXT_MUTED;
+    ctx.font = `${Math.round(16 * layout.fontScale)}px ${FONT}`;
     ctx.fillText(`t = ${state.time.toFixed(3)} s`, 8, Math.round(24 * layout.fontScale));
 
     ctx.save();
@@ -365,17 +357,21 @@ async function drawFrame(
 
     let legendY = layout.topMargin + Math.round(4 * layout.fontScale);
     const legendLineHeight = Math.round(16 * layout.fontScale);
-    ctx.font = `bold ${Math.round(13 * layout.fontScale)}px sans-serif`;
+    ctx.font = `bold ${Math.round(13 * layout.fontScale)}px ${FONT}`;
     for (const trace of state.traces) {
         const currentValue = trace.data.length > 0 ? trace.data[trace.data.length - 1] : undefined;
+        const swatch = Math.round(9 * layout.fontScale);
         ctx.fillStyle = trace.config.wavecolor;
-        ctx.fillText(trace.config.name, layout.scopeWidth + 10, legendY);
+        ctx.fillRect(layout.scopeWidth + 10, legendY - swatch, swatch, swatch);
+        ctx.fillStyle = TEXT;
+        ctx.fillText(trace.config.name, layout.scopeWidth + 16 + swatch, legendY);
         legendY += legendLineHeight;
         ctx.fillText(
             `${currentValue !== undefined ? currentValue.toFixed(2) : '-'} ${trace.config.unit}`,
             layout.scopeWidth + 10, legendY,
         );
         legendY += legendLineHeight;
+        ctx.fillStyle = TEXT_MUTED;
         ctx.fillText(`${trace.config.perDiv.toFixed(2)} ${trace.config.unit} / div`, layout.scopeWidth + 10, legendY);
         legendY += Math.round(22 * layout.fontScale);
     }

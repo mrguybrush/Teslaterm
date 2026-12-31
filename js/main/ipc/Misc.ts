@@ -104,12 +104,9 @@ export class CommonMiscIPC {
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.midiMessage, (msg) => {
             playMidiData(msg);
         });
+        // Leaves the scope colours alone: its glass stays dark in both themes.
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setDarkMode, (darkMode) => {
-            setUIConfig({
-                darkMode,
-                scopeBackgroundColor: darkMode ? '#000000' : '#f0f0f0',
-                scopeGridColor: darkMode ? '#4a4a4a' : '#bfbfbf',
-            });
+            setUIConfig({darkMode});
         });
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setRecordVideo, (recordVideo) => {
             setUIConfig({recordVideo});

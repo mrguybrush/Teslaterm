@@ -1,4 +1,5 @@
-import {Button, ButtonGroup, Form} from "react-bootstrap";
+import {Button, Form} from "react-bootstrap";
+import {Collection, Trash} from "react-bootstrap-icons";
 import {CONNECTION_TYPE_DESCS, UD3ConnectionType} from "../../common/constants";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {ConnectionPreset} from "../../common/IPCConstantsToRenderer";
@@ -15,6 +16,7 @@ export interface PresetsProps {
     setMainAdvanced: (opts: Partial<AdvancedOptions>) => any;
     connecting: boolean;
     presets: ConnectionPreset[];
+    onConnect: () => any;
 }
 
 interface PresetsState {
@@ -53,31 +55,39 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
     }
 
     public render() {
-        const presetList = this.props.presets.length > 0 && (
-            <div className={'tt-preset-list'}>
-                {this.props.presets.map((preset) => this.makePresetEntry(preset))}
-            </div>
-        );
-        return (
-            <div className={'tt-connect-presets'}>
-                {this.makeNewEntryField()}
-                {presetList}
+        const {presets} = this.props;
+        return <section className={'fx-card fx-presets'} aria-label={'Saved coils'}>
+            <header>
+                <h2>Saved coils</h2>
                 <Button
+                    size={'sm'}
+                    variant={'secondary'}
+                    title={'Connect to several saved coils at once'}
                     onClick={() => this.setState({inMulticonnect: true})}
-                    disabled={this.props.presets.length === 0}
-                >"Show" mode (Multiconnect)</Button>
-                <MulticonnectPopup
-                    presets={this.props.presets}
-                    visible={this.state.inMulticonnect}
-                    close={() => this.setState({inMulticonnect: false})}
-                    advanced={this.props.mainAdvanced}
-                    setAdvanced={this.props.setMainAdvanced}
-                />
-            </div>
-        );
+                    disabled={presets.length === 0}
+                >
+                    <Collection/> Show mode
+                </Button>
+            </header>
+            {presets.length === 0 ?
+                <p className={'fx-muted'}>
+                    Save the connection on the left under a name to have it here with one click. Show mode
+                    connects several saved coils at once.
+                </p> :
+                <ul>{presets.map((preset) => this.makePresetEntry(preset))}</ul>}
+            {this.makeNewEntryField()}
+            <MulticonnectPopup
+                presets={presets}
+                visible={this.state.inMulticonnect}
+                close={() => this.setState({inMulticonnect: false})}
+                advanced={this.props.mainAdvanced}
+                setAdvanced={this.props.setMainAdvanced}
+            />
+        </section>;
     }
 
     private makePresetEntry(preset: ConnectionPreset) {
+        const {connecting} = this.props;
         const load = () => {
             this.props.setMainOptions({
                 currentType: preset.options.connectionType,
@@ -87,24 +97,29 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
         };
         const connect = () => {
             load();
+            this.props.onConnect();
             processIPC.send(IPC_CONSTANTS_TO_MAIN.connect.connect, preset.options);
         };
         const deletePreset = () => {
             const newPresets = this.props.presets.filter((cp) => cp !== preset);
             processIPC.send(IPC_CONSTANTS_TO_MAIN.connect.setPresets, newPresets);
         };
-        return <div
-            className={'tt-side-aligned tt-connect-preset'}
-            title={ConnectionPresets.makeTooltip(preset)}
-            key={preset.name}
-        >
-            <span className={'tt-align-left'}>{preset.name}</span>
-            <ButtonGroup>
-                <Button disabled={this.props.connecting} onClick={load}>Load</Button>
-                <Button disabled={this.props.connecting} onClick={connect}>Connect</Button>
-                <Button disabled={this.props.connecting} onClick={deletePreset} variant={'danger'}>Delete</Button>
-            </ButtonGroup>
-        </div>;
+        return <li title={ConnectionPresets.makeTooltip(preset)} key={preset.name}>
+            <div>
+                <b>{preset.name}</b>
+                <span className={'fx-muted'}>{CONNECTION_TYPE_DESCS.get(preset.options.connectionType)}</span>
+            </div>
+            <Button size={'sm'} disabled={connecting} onClick={connect}>Connect</Button>
+            <Button size={'sm'} variant={'secondary'} disabled={connecting} onClick={load}>Load</Button>
+            <button
+                type={'button'}
+                className={'fx-icon-btn small danger'}
+                title={`Delete ${preset.name}`}
+                aria-label={`Delete ${preset.name}`}
+                disabled={connecting}
+                onClick={deletePreset}
+            ><Trash/></button>
+        </li>;
     }
 
     private makeNewEntryField() {
@@ -112,19 +127,20 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
         const canAdd = realName.length > 0 &&
             this.props.presets.filter(preset => preset.name === realName).length === 0 &&
             areOptionsValid(this.props.mainOptions);
-        return <Form className={'tt-side-aligned'} onSubmit={e => e.preventDefault()}>
+        return <Form className={'fx-form-device'} onSubmit={e => e.preventDefault()}>
             <Form.Control
-                style={({width: '50%'})}
                 value={this.state.newEntryName}
                 disabled={this.props.connecting}
+                aria-label={'Name for the current connection'}
+                placeholder={'Name for this connection'}
                 onChange={(s) => this.setState({newEntryName: s.target.value})}
-                className={'tt-align-left'}
             />
             <Button
+                variant={'secondary'}
                 disabled={this.props.connecting || !canAdd}
                 onClick={() => this.addNewPreset()}
                 type={'submit'}
-            >Add preset</Button>
+            >Save</Button>
         </Form>;
     }
 

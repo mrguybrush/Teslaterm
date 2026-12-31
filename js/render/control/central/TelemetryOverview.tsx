@@ -1,9 +1,11 @@
 import React from "react";
 import {Button} from "react-bootstrap";
+import {Speedometer2 as SpeedometerIcon} from "react-bootstrap-icons";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
+import {getCoilPhase} from "../CoilPhase";
 import {Gauge} from "../gauges/Gauge";
 import {CoilState} from "../MainScreen";
 import {TelemetrySelector} from "./TelemetrySelector";
@@ -80,54 +82,47 @@ export class TelemetryOverview extends TTComponent<CentralTelemetryProps, Centra
     }
 
     public render() {
-        const inRowOrder: React.JSX.Element[] = [];
-        for (const row of this.state.rows) {
-            inRowOrder.push(<div className={'tt-vertical-gauge-label'}>{row.name}</div>);
-            inRowOrder.push(...this.props.coils.map((coil, i) => {
-                const value = row.values[i];
-                if (value) {
-                    return <Gauge
-                        value={value.value}
-                        config={{
-                            max: value.max,
-                            meterId: 0,
-                            min: value.min,
-                            name: "",
-                            scale: 1,
-                        }}
-                    />;
-                } else {
-                    return <div/>;
-                }
-            }));
-        }
-        inRowOrder.push(<div/>);
-        for (const coil of this.props.coils) {
-            inRowOrder.push(<div style={{textAlign: 'center'}}>{coil?.name || "Unknown"}</div>);
-        }
-        const columnSpec = `min-content repeat(${this.props.coils.length}, 120px)`;
-        const rowSpec = `repeat(${this.state.rows.length}, min-content)`;
-        return (
-            <div className={'tt-telemetry-overview'}>
-                <div className={'tt-telemetry-overview-meters'} style={{
-                    gridTemplateColumns: columnSpec,
-                    gridTemplateRows: rowSpec,
-                    // TODO
-                    width: 'min-content',
-                }}>
-                    {...inRowOrder}
-                </div>
-                <Button
-                    style={{verticalAlign: 'bottom'}}
-                    onClick={() => this.openSelector()}
-                >Configure</Button>
-                <TelemetrySelector
-                    availableNames={this.state.allAvailableTelemetry}
-                    close={() => this.closeSelector()}
-                    shown={this.state.showingSelector}
-                />
+        return <section className={'fx-card fx-overview'} aria-label={'Coils'}>
+            <div className={'fx-overview-coils'}>
+                {this.props.coils.map((coil, column) => this.renderCoil(coil, column))}
             </div>
-        );
+            <Button variant={'secondary'} size={'sm'} onClick={() => this.openSelector()}>
+                <SpeedometerIcon/> Choose telemetry
+            </Button>
+            <TelemetrySelector
+                availableNames={this.state.allAvailableTelemetry}
+                currentNames={this.state.rows.map((row) => row.name)}
+                close={() => this.closeSelector()}
+                shown={this.state.showingSelector}
+            />
+        </section>;
+    }
+
+    private renderCoil(coil: CoilState, column: number) {
+        const phase = getCoilPhase(coil.connection, coil.ud);
+        const values = this.state.rows.filter((row) => row.values[column]);
+        return <article className={'fx-overview-coil'} key={coil.id}>
+            <header>
+                <span className={'fx-lamp ' + phase.key}/>
+                <h3>{coil.name || 'Unknown'}</h3>
+                <span className={'fx-muted'}>{phase.word}</span>
+            </header>
+            {values.length === 0 && <p className={'fx-muted'}>No telemetry chosen, or none received yet.</p>}
+            <div className={'fx-overview-dials'}>
+                {values.map((row) => <Gauge
+                    key={row.name}
+                    value={row.values[column].value}
+                    config={{
+                        max: row.values[column].max,
+                        meterId: 0,
+                        min: row.values[column].min,
+                        name: row.name,
+                        scale: 1,
+                    }}
+                    holdPeak={true}
+                />)}
+            </div>
+        </article>;
     }
 
     private openSelector() {

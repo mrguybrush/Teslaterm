@@ -46,10 +46,13 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
     }
 
     public render(): React.ReactNode {
-        return <div className={'tt-flight-sessions-screen'}>
-            <h3>Flight Sessions</h3>
-            {this.makeTable()}
-            <Button onClick={this.props.close}>Close</Button>
+        return <div className={'fx-page'}>
+            <header className={'fx-page-head'}>
+                <h1>Flight sessions</h1>
+                <span className={'fx-top-spacer'}/>
+                <Button variant={'secondary'} onClick={this.props.close}>Close</Button>
+            </header>
+            <main className={'fx-card fx-page-list'}>{this.makeTable()}</main>
             {this.makeDeleteModal()}
         </div>;
     }
@@ -60,16 +63,19 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
 
     private makeTable() {
         if (this.state.sessions.length === 0) {
-            return <p>No recorded sessions yet.</p>;
+            return <div className={'fx-empty'}>
+                <b>No recorded sessions yet</b>
+                Press Record at the top of the control screen to start one.
+            </div>;
         }
-        return <Table bordered className={'tt-flight-sessions-table'}>
+        return <Table hover>
             <thead>
             <tr>
                 <th>Name</th>
                 <th>Start</th>
                 <th>Coil</th>
                 <th>Duration</th>
-                <th>Actions</th>
+                <th/>
             </tr>
             </thead>
             <tbody>
@@ -119,14 +125,14 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
             <td>{formatDate(session.startIso)}</td>
             <td>{session.coilName || ('Coil ' + session.coil)}</td>
             <td>{formatDuration(session.durationMs)}</td>
-            <td>
+            <td className={'fx-row-actions'}>
                 <Button size={'sm'} variant={'primary'} onClick={stop(() => this.viewSession(session))}>
                     View
-                </Button>{' '}
+                </Button>
                 <Button size={'sm'} variant={'secondary'} onClick={stop(() => this.exportSession(session))}>
                     Export
-                </Button>{' '}
-                <Button size={'sm'} variant={'danger'} onClick={stop(() => this.setState({pendingDelete: session}))}>
+                </Button>
+                <Button size={'sm'} variant={'outline-danger'} onClick={stop(() => this.setState({pendingDelete: session}))}>
                     Delete
                 </Button>
             </td>
@@ -167,7 +173,7 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
             processIPC.send(IPC_CONSTANTS_TO_MAIN.flightRecorder.deleteSession, this.state.pendingDelete.filename);
             this.setState({pendingDelete: undefined});
         };
-        return <Modal show={this.state.pendingDelete !== undefined} onHide={cancel}>
+        return <Modal show={this.state.pendingDelete !== undefined} onHide={cancel} centered>
             <Modal.Header>
                 <Modal.Title>Delete session</Modal.Title>
             </Modal.Header>

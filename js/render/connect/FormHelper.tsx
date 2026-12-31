@@ -1,119 +1,99 @@
 import React from "react";
-import {Button, Col, Form, Row} from "react-bootstrap";
+import {Button, Form} from "react-bootstrap";
 import {TTComponent} from "../TTComponent";
 
 export interface FormPropsBase {
     connecting: boolean;
 }
 
+/** Builds the label/field rows shared by the connection form and its options. */
 export class FormHelper {
     private readonly component: TTComponent<FormPropsBase, any>;
-    private readonly rightColumnWidth: number;
+    private readonly prefix: string;
 
-    constructor(component: TTComponent<FormPropsBase, any>, rightColumnWidth: number) {
+    constructor(component: TTComponent<FormPropsBase, any>, prefix: string) {
         this.component = component;
-        this.rightColumnWidth = rightColumnWidth;
+        this.prefix = prefix;
     }
 
-    public makeCheckbox(
-        label: string,
-        enabled: boolean,
-        set: (val: boolean) => any,
+    public makeSwitch(
+        label: string, enabled: boolean, set: (val: boolean) => any, hint?: React.ReactNode,
         ref?: React.RefObject<HTMLInputElement>,
-        keyPrefix?: string,
     ) {
-        return (
+        const id = this.idFor(label);
+        return <div className={'fx-form-switch'} key={label}>
             <Form.Check
-                type={'checkbox'}
-                id={(keyPrefix || '') + label}
+                type={'switch'}
+                id={id}
                 label={label}
                 checked={enabled}
                 onChange={ev => set(ev.target.checked)}
                 disabled={this.component.props.connecting}
-                className={'tt-connect-form-row'}
-                key={(keyPrefix || '') + label}
                 ref={ref}
             />
-        );
-    }
-
-    public makeLargeLabeledCheckbox(
-        rowLabel: string,
-        boxLabel: string,
-        enabled: boolean,
-        set: (val: boolean) => any,
-        ref?: React.RefObject<HTMLInputElement>,
-        keyPrefix?: string,
-    ) {
-        return (
-            <Form.Group as={Row} className={'tt-connect-form-row'} key={keyPrefix}>
-                <Form.Label style={({fontSize: 'large'})} column>{rowLabel}</Form.Label>
-                <Col sm={this.rightColumnWidth} style={{marginTop: 'auto'}}>
-                    {this.makeCheckbox(boxLabel, enabled, set, ref, keyPrefix)}
-                </Col>
-            </Form.Group>
-        );
+            {hint && <p className={'fx-form-hint'}>{hint}</p>}
+        </div>;
     }
 
     public makeString(
         label: string, current: string, set: (val: string) => any, type: string = 'text',
     ) {
-        return (
-            <Form.Group as={Row} className={'tt-connect-form-row'} key={label}>
-                <Form.Label column>{label}</Form.Label>
-                <Col sm={this.rightColumnWidth}>
-                    <Form.Control
-                        type={type}
-                        value={current}
-                        onChange={ev => set(ev.target.value)}
-                        disabled={this.component.props.connecting}
-                    />
-                </Col>
-            </Form.Group>
-        );
-    }
-
-    public makeButton(label: string, onClick: () => any) {
-        return (
-            <Form.Group as={Row} className={'tt-connect-form-row'} key={label}>
-                <Col/>
-                <Col sm={this.rightColumnWidth}>
-                    <Button
-                        disabled={this.component.props.connecting}
-                        onClick={onClick}
-                        size={'sm'}>{label}</Button>
-                </Col>
-            </Form.Group>
-        );
+        return this.makeRow(label, <Form.Control
+            id={this.idFor(label)}
+            type={type}
+            value={current}
+            onChange={ev => set(ev.target.value)}
+            disabled={this.component.props.connecting}
+        />);
     }
 
     public makeIntField(label: string, current: number, set: (val: number) => any): React.JSX.Element {
-        return this.makeString(label, current.toString(), val => set(Number.parseInt(val, 10)), 'number');
+        return this.makeString(
+            label, Number.isFinite(current) ? current.toString() : '', val => set(Number.parseInt(val, 10)), 'number',
+        );
     }
 
-    public makeSuggestedField(
+    /** Text field with suggestions, and a button next to it for picking from what is connected. */
+    public makeDeviceField(
         label: string,
         current: string,
         set: (newVal: string) => any,
         suggestions: string[],
+        browse: () => any,
         ref?: React.RefObject<HTMLInputElement>,
     ): React.JSX.Element {
-        return <Form.Group as={Row} className={'tt-connect-form-row'} key={label}>
-            <Form.Label column>{label}</Form.Label>
-            <Col sm={this.rightColumnWidth}>
-                <Form.Control
-                    type={'text'}
-                    value={current}
-                    onChange={(ev) => set(ev.target.value)}
-                    list={'suggestions'}
-                    ref={ref}
-                    disabled={this.component.props.connecting}
-                />
-                <datalist id={'suggestions'}>
-                    {suggestions.map((s, i) => <option value={s} key={i}/>)}
-                </datalist>
-            </Col>
-        </Form.Group>;
+        const id = this.idFor(label);
+        return this.makeRow(label, <div className={'fx-form-device'}>
+            <Form.Control
+                id={id}
+                type={'text'}
+                value={current}
+                onChange={(ev) => set(ev.target.value)}
+                list={id + '-suggestions'}
+                ref={ref}
+                disabled={this.component.props.connecting}
+            />
+            <datalist id={id + '-suggestions'}>
+                {suggestions.map((s) => <option value={s} key={s}/>)}
+            </datalist>
+            {this.makeBrowseButton(browse)}
+        </div>);
     }
 
+    public makeBrowseButton(onClick: () => any) {
+        return <Button variant={'secondary'} disabled={this.component.props.connecting} onClick={onClick}>
+            Show devices
+        </Button>;
+    }
+
+    public makeRow(label: string, field: React.ReactNode) {
+        return <div className={'fx-form-row'} key={label}>
+            <Form.Label htmlFor={this.idFor(label)}>{label}</Form.Label>
+            {field}
+        </div>;
+    }
+
+    private idFor(label: string) {
+        return `${this.prefix}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    }
 }

@@ -28,41 +28,42 @@ export class MulticonnectPopup extends TTComponent<MulticonnectProps, Multiconne
     }
 
     public render() {
-        const checkboxes = this.props.presets.map((preset, i) => (
-            <Form.Check
-                type={'checkbox'}
-                key={i}
-                id={i.toString()}
-                onChange={ev => this.setSelected(i, ev.target.checked)}
-                checked={this.isSelected(i)}
-                label={preset.name}
-                title={ConnectionPresets.makeTooltip(preset)}
-            />
-        ));
-        return <Modal
-            show={this.props.visible}
-            size={"lg"}
-        >
-            <Modal.Header>Connect to multiple coils</Modal.Header>
-            <Modal.Body>
-                {...checkboxes}
-                <AdvancedOptionsForm
-                    currentOptions={this.props.advanced}
-                    setOptions={this.props.setAdvanced}
-                    connecting={false}
-                    keyPrefix={'multiconnect-advanced'}
-                    showMixer={true}
-                />
+        const close = () => {
+            this.setState({selected: []});
+            this.props.close();
+        };
+        const numSelected = this.getSelectedOptions().length;
+        return <Modal show={this.props.visible} onHide={close} size={'lg'} centered>
+            <Modal.Header><Modal.Title>Show mode: connect several coils</Modal.Title></Modal.Header>
+            <Modal.Body className={'fx-multiconnect'}>
+                <div>
+                    <h3>Coils</h3>
+                    {this.props.presets.map((preset, i) => <Form.Check
+                        type={'checkbox'}
+                        key={preset.name}
+                        id={`multiconnect-${i}`}
+                        onChange={(ev) => this.setSelected(i, ev.target.checked)}
+                        checked={this.isSelected(i)}
+                        label={preset.name}
+                        title={ConnectionPresets.makeTooltip(preset)}
+                    />)}
+                </div>
+                <div>
+                    <h3>Options</h3>
+                    <AdvancedOptionsForm
+                        currentOptions={this.props.advanced}
+                        setOptions={this.props.setAdvanced}
+                        connecting={false}
+                        keyPrefix={'multiconnect-advanced'}
+                        showMixer={true}
+                    />
+                </div>
             </Modal.Body>
             <Modal.Footer>
-                <Button
-                    onClick={() => this.connect()}
-                    disabled={this.getSelectedOptions().length < 1}
-                >Connect</Button>
-                <Button onClick={() => {
-                    this.setState({selected: []});
-                    this.props.close();
-                }}>Close</Button>
+                <Button variant={'secondary'} onClick={close}>Cancel</Button>
+                <Button onClick={() => this.connect()} disabled={numSelected < 1}>
+                    {numSelected > 1 ? `Connect ${numSelected} coils` : 'Connect'}
+                </Button>
             </Modal.Footer>
         </Modal>;
     }

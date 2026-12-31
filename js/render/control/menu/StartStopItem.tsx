@@ -1,13 +1,14 @@
 import React from "react";
-import {Button} from "react-bootstrap";
-import Dropdown from "react-bootstrap/Dropdown";
+import {PlayFill, StopFill} from "react-bootstrap-icons";
 import {IPCToMainKey} from "../../../common/IPCConstantsToMain";
 import {IPCToRendererKey} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
-import {TTDropdown} from "../../TTDropdown";
 
 export interface StartStopProps {
+    // What can be started, e.g. "script". Completes the tooltips.
+    subject: string;
+    icon: React.ReactNode;
     dataKey: IPCToRendererKey<string>;
     startKey: IPCToMainKey<undefined>;
     stopKey: IPCToMainKey<undefined>;
@@ -29,17 +30,31 @@ export class StartStopMenuItem extends TTComponent<StartStopProps, StartStopStat
     }
 
     public render(): React.ReactNode {
-        return <TTDropdown title={this.state.current}>
-            <Dropdown.Item
-                as={Button}
-                onClick={() => processIPC.send(this.props.startKey, undefined)}
-                disabled={this.props.disabled}
-            >Start</Dropdown.Item>
-            <Dropdown.Item
-                as={Button}
-                onClick={() => processIPC.send(this.props.stopKey, undefined)}
-                disabled={this.props.disabled}
-            >Stop</Dropdown.Item>
-        </TTDropdown>;
+        // Arrives as one string like "MIDI-File: some song"
+        const separator = this.state.current.indexOf(': ');
+        const kind = separator < 0 ? this.props.subject : this.state.current.substring(0, separator);
+        const title = this.state.current.substring(separator < 0 ? 0 : separator + 2);
+        return <div className={'fx-transport'} title={this.state.current}>
+            {this.props.icon}
+            <div className={'fx-transport-text'}>
+                <div className={'fx-transport-kind'}>{kind}</div>
+                <div className={'fx-transport-title'}>
+                    {!title || title === 'none' ? 'None loaded' : title}
+                </div>
+            </div>
+            {this.makeButton(`Start ${this.props.subject}`, <PlayFill/>, this.props.startKey)}
+            {this.makeButton(`Stop ${this.props.subject}`, <StopFill/>, this.props.stopKey)}
+        </div>;
+    }
+
+    private makeButton(label: string, icon: React.ReactNode, key: IPCToMainKey<undefined>) {
+        return <button
+            type={'button'}
+            className={'fx-icon-btn small'}
+            title={label}
+            aria-label={label}
+            disabled={this.props.disabled}
+            onClick={() => processIPC.send(key, undefined)}
+        >{icon}</button>;
     }
 }

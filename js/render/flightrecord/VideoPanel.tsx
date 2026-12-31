@@ -123,14 +123,14 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                 />
                 <Button
                     size={'sm'}
-                    variant={'danger'}
+                    variant={'secondary'}
                     disabled={this.state.sessionActive}
                     onClick={() => processIPC.send(
                         getToMainIPCPerCoil(this.props.coil).flightRecorder.startRecording,
                         this.state.nextSessionName,
                     )}
                 >
-                    Record
+                    <span className={'fx-rec-dot'}/> Record
                 </Button>
                 <Button
                     size={'sm'}
@@ -143,7 +143,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                     Stop
                 </Button>
                 <Form.Check
-                    type={'checkbox'}
+                    type={'switch'}
                     id={'video-record-video'}
                     label={'Include webcam video'}
                     checked={this.props.config.recordVideo}
@@ -171,7 +171,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
             return <span className={'tt-video-idle'}>Not recording</span>;
         }
         return <span className={'tt-video-recording'}>
-            <span className={'tt-video-recording-dot'}/>
+            <span className={'fx-lamp killed'}/>
             {this.state.recording ? 'Recording + video' : 'Recording'}
         </span>;
     }
@@ -179,6 +179,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
     private makeCameraSelect() {
         return <Form.Select
             size={'sm'}
+            aria-label={'Camera'}
             className={'tt-video-camera-select'}
             value={this.props.config.videoDeviceId}
             onChange={(ev) => this.selectCamera(ev.target.value)}

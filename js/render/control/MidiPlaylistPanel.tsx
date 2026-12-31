@@ -1,6 +1,19 @@
 import React from "react";
 import {Button, ButtonGroup, Form, Modal} from "react-bootstrap";
-import {PauseFill, PlayFill, StopFill} from "react-bootstrap-icons";
+import {
+    ChevronDown,
+    ChevronUp,
+    FolderPlus,
+    Magic,
+    MusicNote,
+    PauseFill,
+    PlayFill,
+    PlusLg,
+    Scissors,
+    StopFill,
+    Trash,
+    XLg,
+} from "react-bootstrap-icons";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {
@@ -239,9 +252,10 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
             <div className={'tt-midi-toolbar'}>
                 <Button
                     size={'sm'}
+                    variant={'secondary'}
                     onClick={() => processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.requestImport, undefined)}
                 >
-                    Import MIDI files...
+                    <FolderPlus/> Import MIDI files...
                 </Button>
                 <Form.Check
                     type={'switch'}
@@ -256,7 +270,7 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
                     }}
                 />
                 <Form.Check
-                    type={'checkbox'}
+                    type={'switch'}
                     id={'midi-auto-play'}
                     label={'Auto-play next in playlist'}
                     checked={this.state.autoPlay}
@@ -421,7 +435,9 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
     private makeNowPlaying() {
         const ps = this.currentPlayerState();
         if (ps.state === MidiPlaybackState.stopped) {
-            return <div className={'tt-midi-nowplaying tt-midi-nowplaying-empty'}>No song playing</div>;
+            return <div className={'tt-midi-nowplaying tt-midi-nowplaying-empty'}>
+                No song playing. Double-click one below to start it.
+            </div>;
         }
         const controlsDisabled = this.controlsDisabled();
         // Nothing has actually played yet from this position (either just loaded, or just
@@ -504,48 +520,54 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
                             {stripExtension(entry.filename)}
                         </span>
                         <span className={'tt-midi-row-duration'}>{formatDuration(entry.durationSeconds)}</span>
-                        <Button
-                            size={'sm'}
-                            variant={'secondary'}
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small'}
                             title={'Simplify to melody...'}
+                            aria-label={'Simplify to melody...'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.setState({simplifyTarget: entry.filename});
                             }}
                         >
-                            ✨
-                        </Button>
-                        <Button
-                            size={'sm'}
-                            variant={'secondary'}
+                            <Magic/>
+                        </button>
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small'}
                             title={'Transpose...'}
+                            aria-label={'Transpose...'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.setState({transposeSemitones: 0, transposeTarget: entry.filename});
                             }}
                         >
-                            ♪±
-                        </Button>
-                        <Button
-                            size={'sm'}
-                            variant={'secondary'}
+                            <MusicNote/>
+                        </button>
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small'}
+                            title={'Add to playlist'}
+                            aria-label={'Add to playlist'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.addToPlaylist(entry);
                             }}
                         >
-                            +
-                        </Button>
-                        <Button
-                            size={'sm'}
-                            variant={'danger'}
+                            <PlusLg/>
+                        </button>
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small danger'}
+                            title={'Delete from archive'}
+                            aria-label={'Delete from archive'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.deleteLibraryFile(entry.filename);
                             }}
                         >
-                            🗑
-                        </Button>
+                            <Trash/>
+                        </button>
                     </div>;
                 })}
             </div>
@@ -613,13 +635,13 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
     private makePlaylistColumn() {
         return <div className={'tt-midi-list'}>
             <div className={'tt-midi-list-header'}>
+                Playlist ({this.state.playlist.length})
                 {this.makePlaylistTransport()}
-                Current playlist ({this.state.playlist.length})
                 {this.makeSavedPlaylistBar()}
             </div>
             <div className={'tt-midi-list-body'} data-mididrop={'playlist'}>
                 {this.state.playlist.length === 0 &&
-                    <p className={'tt-midi-list-empty'}>Drag songs here, or use the + button on the left.</p>}
+                    <p className={'tt-midi-list-empty'}>Drag songs here, or use the plus button in the archive.</p>}
                 {this.state.playlist.map((entry, index) => {
                     const libraryEntry = this.state.library.find((e) => e.filename === entry.filename);
                     const coilCurrent = !this.state.previewMode && this.state.coilState.sourcePlaylistIndex === index &&
@@ -649,38 +671,44 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
                             className={'tt-midi-row-duration'}
                             title={isTrimmed ? `Trimmed clip (full song: ${formatDuration(libraryEntry.durationSeconds)})` : undefined}
                         >
-                            {isTrimmed ? '✂ ' : ''}{formatDuration(clipSeconds)}
+                            {isTrimmed && <Scissors/>} {formatDuration(clipSeconds)}
                         </span>
-                        <Button
-                            size={'sm'}
-                            variant={'secondary'}
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small'}
+                            title={'Move up'}
+                            aria-label={'Move up'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.moveInPlaylist(index, -1);
                             }}
                         >
-                            ▲
-                        </Button>
-                        <Button
-                            size={'sm'}
-                            variant={'secondary'}
+                            <ChevronUp/>
+                        </button>
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small'}
+                            title={'Move down'}
+                            aria-label={'Move down'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.moveInPlaylist(index, 1);
                             }}
                         >
-                            ▼
-                        </Button>
-                        <Button
-                            size={'sm'}
-                            variant={'danger'}
+                            <ChevronDown/>
+                        </button>
+                        <button
+                            type={'button'}
+                            className={'fx-icon-btn small danger'}
+                            title={'Remove from playlist'}
+                            aria-label={'Remove from playlist'}
                             onClick={(ev) => {
                                 ev.stopPropagation();
                                 this.removeFromPlaylist(index);
                             }}
                         >
-                            ✕
-                        </Button>
+                            <XLg/>
+                        </button>
                     </div>;
                 })}
             </div>
@@ -691,10 +719,11 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
         return <div className={'tt-midi-saved-bar'}>
             <Form.Select
                 size={'sm'}
+                aria-label={'Saved playlists'}
                 value={this.state.selectedSavedPlaylist}
                 onChange={(ev) => this.loadSavedPlaylist(ev.target.value)}
             >
-                <option value={''}>-- unsaved / new --</option>
+                <option value={''}>Unsaved</option>
                 {this.state.savedPlaylists.map((name) => <option key={name} value={name}>{name}</option>)}
             </Form.Select>
             <Button size={'sm'} variant={'secondary'} onClick={() => this.openSaveDialog()}>
@@ -702,7 +731,7 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
             </Button>
             <Button
                 size={'sm'}
-                variant={'danger'}
+                variant={'outline-danger'}
                 disabled={!this.state.selectedSavedPlaylist}
                 onClick={() => this.deleteSavedPlaylist()}
             >
@@ -860,7 +889,7 @@ export class MidiPlaylistPanel extends TTComponent<MidiPlaylistPanelProps, MidiP
         if (name) {
             processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.loadSavedPlaylist, name);
         } else {
-            // "-- unsaved / new --" starts a fresh, empty working playlist rather than just
+            // "Unsaved" starts a fresh, empty working playlist rather than just
             // deselecting while leaving the previous playlist's contents in place.
             this.setPlaylist([]);
         }

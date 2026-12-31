@@ -22,24 +22,27 @@ export class EventFilter extends TTComponent<EventSelectorProps, {}> {
     public render() {
         const shownEvents = allFREvents.filter(e => this.props.availableTypes[e]);
         return (
-            <Form>
-                <Form.Label>Type</Form.Label>
+            <Form className={'fx-card fx-event-filter'}>
+                <h3>Type</h3>
                 <Form.Group>
                     {shownEvents.map((ev, i) => <Form.Check
+                        id={`event-type-${ev}`}
                         label={getEventTypeDesc(ev)}
                         checked={this.props.filter.selectedTypes[ev]}
                         onChange={() => this.toggleType(ev)}
                         key={i}
                     />)}
                 </Form.Group>
-                <Form.Label>Direction</Form.Label>
+                <h3>Direction</h3>
                 <Form.Group>
                     <Form.Check
+                        id={'event-to-ud3'}
                         label={'To UD3'}
                         checked={this.props.filter.showToUD3}
                         onChange={ev => this.props.setFilter({showToUD3: ev.currentTarget.checked})}
                     />
                     <Form.Check
+                        id={'event-from-ud3'}
                         label={'From UD3'}
                         checked={this.props.filter.showToTT}
                         onChange={ev => this.props.setFilter({showToTT: ev.currentTarget.checked})}

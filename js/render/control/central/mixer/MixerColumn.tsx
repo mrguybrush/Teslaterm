@@ -1,6 +1,6 @@
-import {Button, DropdownButton} from "react-bootstrap";
-import Dropdown from "react-bootstrap/Dropdown";
+import {Button, Form} from "react-bootstrap";
 import {TTComponent} from "../../../TTComponent";
+import {fillStyle} from "../../../ui/fill";
 
 export interface InstrumentChoice {
     currentChoice: number;
@@ -27,12 +27,12 @@ export interface MixerColumnProps {
 
 export class MixerColumn extends TTComponent<MixerColumnProps, {}> {
     public render() {
-        return <div className={'tt-mixer-slider-outer-box'}>
-            <div className={'tt-mixer-slider-box'}>
-                {this.renderMuteButton()}
-
+        return <div className={'fx-strip'}>
+                <div className={'fx-strip-value'}>{this.props.disabled ? '–' : this.props.value}</div>
                 <input
-                    className={ this.props.disabled ? 'tt-vertical-slider-disabled' : 'tt-vertical-slider'}
+                    className={'fx-fader'}
+                    aria-label={`${this.props.title} volume`}
+                    style={fillStyle(this.props.value, 0, 100)}
                     type={'range'}
                     min={0}
                     max={100}
@@ -41,37 +41,27 @@ export class MixerColumn extends TTComponent<MixerColumnProps, {}> {
                     disabled={this.props.disabled}
                 />
 
-                {this.props.title}
-
+                <div className={'fx-strip-title'} title={this.props.title}>{this.props.title}</div>
+                {this.renderMuteButton()}
                 {this.renderProgramSelector()}
-            </div>
         </div>;
     }
 
     private renderProgramSelector() {
         const programChoice = this.props.program;
         if (programChoice) {
-            const items = programChoice.available.map(
-                (name, id) => {
-                    const css = id === programChoice.currentChoice ? {color: 'darkgreen'} : {};
-                    return <Dropdown.Item
-                        onClick={() => programChoice.setValue(id)}
-                        key={id}
-                        style={css}
-                    >
-                        {name}
-                    </Dropdown.Item>;
-                },
-            );
-            const currentName = programChoice.available[programChoice.currentChoice] ||
-                `Unknown (${programChoice.currentChoice})`;
-            return <DropdownButton
-                title={currentName}
+            const known = programChoice.available[programChoice.currentChoice] !== undefined;
+            return <Form.Select
                 size={'sm'}
-                drop={'up'}
+                aria-label={`${this.props.title} instrument`}
+                value={programChoice.currentChoice}
+                onChange={(ev) => programChoice.setValue(Number(ev.target.value))}
             >
-                {...items}
-            </DropdownButton>;
+                {!known && <option value={programChoice.currentChoice}>
+                    Unknown ({programChoice.currentChoice})
+                </option>}
+                {programChoice.available.map((name, id) => <option value={id} key={id}>{name}</option>)}
+            </Form.Select>;
         } else {
             return <></>;
         }
@@ -84,12 +74,16 @@ export class MixerColumn extends TTComponent<MixerColumnProps, {}> {
             case MuteState.muted:
                 return <Button
                     onClick={() => this.props.setMute(MuteState.audible)}
-                    variant={'danger'}
+                    variant={'warning'}
+                    size={'sm'}
+                    aria-pressed={true}
                     disabled={this.props.disabled}
                 >Unmute{this.props.muteSuffix || ''}</Button>;
             case MuteState.audible:
                 return <Button
                     onClick={() => this.props.setMute(MuteState.muted)}
+                    variant={'secondary'}
+                    size={'sm'}
                     disabled={this.props.disabled}
                 >
                     Mute{this.props.muteSuffix || ''}

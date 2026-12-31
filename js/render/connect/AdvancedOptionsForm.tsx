@@ -1,7 +1,5 @@
 import React from "react";
-import {Button, Col, Form, OverlayTrigger, Row, Tooltip} from "react-bootstrap";
-import Dropdown from "react-bootstrap/Dropdown";
-import {OverlayInjectedProps} from "react-bootstrap/Overlay";
+import {Form} from "react-bootstrap";
 import {
     AdvancedOptions,
     getMixerTypeName,
@@ -12,7 +10,6 @@ import {
     PhysicalMixerType
 } from "../../common/Options";
 import {TTComponent} from "../TTComponent";
-import {TTDropdown} from "../TTDropdown";
 import {FormHelper} from "./FormHelper";
 
 export interface AdvancedFormProps {
@@ -28,127 +25,74 @@ export class AdvancedOptionsForm extends TTComponent<AdvancedFormProps, {}> {
 
     constructor(props: AdvancedFormProps) {
         super(props);
-        this.helper = new FormHelper(this, 8);
+        this.helper = new FormHelper(this, props.keyPrefix || 'advanced');
     }
 
     public render() {
-        const mixerElement = (() => {
-            if (this.props.showMixer) {
-                return <Form.Group key={'mixer'} style={{borderTop: '1px solid'}}>
-                    {this.buildPhysicalMixerConfig()}
-                </Form.Group>;
-            } else {
-                return <></>;
-            }
-        })();
-        return (
-            <div className={'tt-advanced-settings'}>
-                <Form.Group key={'direct-midi'} style={{borderTop: '1px solid'}}>
-                    {this.buildDirectMIDIConfig()}
-                </Form.Group>
-                <Form.Group key={'netsid'} style={{borderTop: '1px solid'}}>
-                    {this.buildNetSIDConfig()}
-                </Form.Group>
-                <Form.Group key={'rtpmidi'} style={{borderTop: '1px solid'}}>
-                    {this.buildRTPMIDIConfig()}
-                </Form.Group>
-                {mixerElement}
-            </div>
-        );
+        return <div className={'fx-options'}>
+            {this.helper.makeSwitch(
+                'Allow direct MIDI input',
+                this.props.currentOptions.enableMIDIInput,
+                (enableMIDIInput) => this.props.setOptions({enableMIDIInput}),
+                'Play the coil from a MIDI keyboard. Takes over all MIDI ports of this computer, which can disturb '
+                + 'external interrupters.',
+            )}
+            {this.buildNetSIDConfig()}
+            {this.buildRTPMIDIConfig()}
+            {this.props.showMixer && this.buildPhysicalMixerConfig()}
+        </div>;
     }
 
-    private buildNetSIDConfig(): React.JSX.Element[] {
+    private buildNetSIDConfig(): React.ReactNode {
         const current = this.props.currentOptions.netSidOptions;
         const setOption = (toSet: Partial<NetSidConfig>) => {
             this.props.setOptions({netSidOptions: {...current, ...toSet}});
         };
-        const rows: React.JSX.Element[] = [
-            this.helper.makeLargeLabeledCheckbox(
-                'NetSID',
-                'Enable NetSID',
-                current.enabled,
-                    enabled => setOption({enabled}),
-                undefined,
-                this.props.keyPrefix,
-            ),
-        ];
-        if (current.enabled) {
-            rows.push(this.helper.makeIntField('NetSID port', current.port, port => setOption({port})));
-        }
-        return rows;
+        return <div>
+            {this.helper.makeSwitch(
+                'NetSID', current.enabled, (enabled) => setOption({enabled}), 'Receive SID music over the network',
+            )}
+            {current.enabled && this.helper.makeIntField('NetSID port', current.port, (port) => setOption({port}))}
+        </div>;
     }
 
-    private buildRTPMIDIConfig(): React.JSX.Element[] {
+    private buildRTPMIDIConfig(): React.ReactNode {
         const current = this.props.currentOptions.midiOptions;
         const setOption = (toSet: Partial<MidiConfig>) => {
             this.props.setOptions({midiOptions: {...current, ...toSet}});
         };
-        const rows: React.JSX.Element[] = [
-            this.helper.makeLargeLabeledCheckbox(
-                'RTP-MIDI',
-                'Run RTP-MIDI server',
+        return <div>
+            {this.helper.makeSwitch(
+                'RTP-MIDI server',
                 current.runMidiServer,
-                runMidiServer => setOption({runMidiServer}),
-                undefined,
-                this.props.keyPrefix,
-            ),
-        ];
-        if (current.runMidiServer) {
-            rows.push(this.helper.makeIntField('RTP-MIDI port', current.port, port => setOption({port})));
-            rows.push(this.helper.makeString('Local name', current.localName, localName => setOption({localName})));
-            rows.push(this.helper.makeString(
-                'Bonjour name', current.bonjourName, bonjourName => setOption({bonjourName}),
-            ));
-        }
-        return rows;
+                (runMidiServer) => setOption({runMidiServer}),
+                'Let other devices on the network play the coil',
+            )}
+            {current.runMidiServer && <>
+                {this.helper.makeIntField('RTP-MIDI port', current.port, (port) => setOption({port}))}
+                {this.helper.makeString('Local name', current.localName, (localName) => setOption({localName}))}
+                {this.helper.makeString('Bonjour name', current.bonjourName, (bonjourName) => setOption({bonjourName}))}
+            </>}
+        </div>;
     }
 
-    private buildPhysicalMixerConfig(): React.JSX.Element[] {
+    private buildPhysicalMixerConfig(): React.ReactNode {
         const current = this.props.currentOptions.mixerOptions;
         const setOption = (toSet: Partial<PhysicalMixerConfig>) => {
             this.props.setOptions({mixerOptions: {...current, ...toSet}});
         };
-        const rows: React.JSX.Element[] = [this.buildMixerOptions(current.type, (type) => setOption({type}))];
-        if (current.type === PhysicalMixerType.behringer_x_touch) {
-            rows.push(this.helper.makeIntField('Remote port', current.port, port => setOption({port})));
-            rows.push(this.helper.makeString('Remote IP', current.ip, ip => setOption({ip})));
-        }
-        return rows;
-    }
-
-    private buildMixerOptions(current: PhysicalMixerType, set: (option: PhysicalMixerType) => any) {
-        const possibleTypes: React.JSX.Element[] = [];
-        for (const type of PHYSICAL_MIXER_TYPES) {
-            possibleTypes.push(<Dropdown.Item key={possibleTypes.length} as={Button} onClick={() => set(type)}>
-                {getMixerTypeName(type)}
-            </Dropdown.Item>);
-        }
-        return <Form.Group as={Row} className={'tt-connect-form-row'} key={'mixer-select'}>
-            <Form.Label style={({fontSize: 'large'})} column>Physical Mixer</Form.Label>
-            <Col sm={8}>
-                <TTDropdown title={getMixerTypeName(current)}>
-                    {possibleTypes}
-                </TTDropdown>
-            </Col>
-        </Form.Group>;
-    }
-
-    private buildDirectMIDIConfig() {
-        const renderTooltip = (props: OverlayInjectedProps) => <Tooltip {...props}>
-            Due to a Chromium issue enabling this causes Teslaterm to acquire all MIDI ports. This can cause issues with
-            external interrupters.
-        </Tooltip>;
-        // Hack: without the width=100% div the tooltip only shows on the checkbox, not its label
-        return <OverlayTrigger placement={'top'} overlay={renderTooltip}>
-            <div style={{width: '100%'}}>
-                {this.helper.makeCheckbox(
-                    "Allow direct MIDI input",
-                    this.props.currentOptions.enableMIDIInput,
-                    (enableMIDIInput) => this.props.setOptions({enableMIDIInput}),
-                    undefined,
-                    this.props.keyPrefix,
-                )}
-            </div>
-        </OverlayTrigger>;
+        return <div>
+            {this.helper.makeRow('Physical mixer', <Form.Select
+                aria-label={'Physical mixer'}
+                value={current.type}
+                onChange={(ev) => setOption({type: Number(ev.target.value) as PhysicalMixerType})}
+            >
+                {PHYSICAL_MIXER_TYPES.map((type) => <option value={type} key={type}>{getMixerTypeName(type)}</option>)}
+            </Form.Select>)}
+            {current.type === PhysicalMixerType.behringer_x_touch && <>
+                {this.helper.makeString('Mixer IP', current.ip, (ip) => setOption({ip}))}
+                {this.helper.makeIntField('Mixer port', current.port, (port) => setOption({port}))}
+            </>}
+        </div>;
     }
 }

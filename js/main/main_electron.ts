@@ -7,16 +7,20 @@ import {getUIConfig, saveUIConfigNow} from "./UIConfigHandler";
 export let mainWindow: BrowserWindow;
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf-8"));
-const windowTitle = `Teslaterm v${packageJson.version}`;
+const windowTitle = `TeslaTerm Flux v${packageJson.version}`;
 
 function createWindow() {
     init();
-    const {windowWidth, windowHeight} = getUIConfig().syncedConfig;
+    const {darkMode, windowWidth, windowHeight} = getUIConfig().syncedConfig;
     // Create the browser window.
     mainWindow = new BrowserWindow({
         height: windowHeight,
         width: windowWidth,
         title: windowTitle,
+        // Same colours as --bg in styles/tokens.css, so the window does not flash white on start.
+        backgroundColor: darkMode ? '#121615' : '#d5dcd8',
+        minWidth: 960,
+        minHeight: 620,
         // The packaged .exe/.ico carries this too (see package.json's build.win.icon), but that
         // only takes effect for a built app - an unpackaged `npm start` run has no exe resource to
         // pull an icon from, and would otherwise show Electron's own default one. A copy at the

@@ -1,6 +1,5 @@
 import React from "react";
-import {Button, Form} from "react-bootstrap";
-import Dropdown from "react-bootstrap/Dropdown";
+import {Form} from "react-bootstrap";
 import {CONNECTION_TYPE_DESCS, UD3ConnectionType} from "../../common/constants";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
@@ -11,7 +10,6 @@ import {
 import {AdvancedOptions} from "../../common/Options";
 import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
-import {TTDropdown} from "../TTDropdown";
 import {AdvancedOptionsForm} from "./AdvancedOptionsForm";
 import {ConnectedDevices, DeviceInfo} from "./ConnectedDevices";
 import {ConnectMidiSelect} from "./ConnectMidiSelect";
@@ -24,6 +22,7 @@ export interface ConnectFormProps {
     setOptions: (newOptions: Partial<MergedConnectionOptions>) => any;
     setAdvancedOptions: (newOptions: Partial<AdvancedOptions>) => any;
     connecting: boolean;
+    onConnect: () => any;
 }
 
 enum ShownPopup {
@@ -56,7 +55,7 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
             udpSuggestions: [],
         };
         this.connect = this.connect.bind(this);
-        this.helper = new FormHelper(this, 8);
+        this.helper = new FormHelper(this, 'connect');
     }
 
     public componentDidMount() {
@@ -82,126 +81,112 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
     }
 
     public render() {
-        const currentType = this.props.currentOptions.currentType;
-        const optionsForType = this.getConfigOptions(currentType);
-        if (!optionsForType) {
-            return <div>Unsupported connection type {currentType}</div>;
-        }
-        const possibleTypes: React.JSX.Element[] = [];
-        for (const [type, desc] of CONNECTION_TYPE_DESCS.entries()) {
-            // "Simulated" isn't a real connection type a user picks here - it's only ever
-            // reached through the dedicated "Start simulation" testing action in Settings.
-            if (type === UD3ConnectionType.simulated) {
-                continue;
-            }
-            possibleTypes.push(
-                <Dropdown.Item
-                    key={possibleTypes.length}
-                    as={Button}
-                    onClick={() => this.props.setOptions({currentType: type})}
-                    disabled={this.props.connecting}
-                >
-                    {desc}
-                </Dropdown.Item>,
-            );
-        }
-        return <div className={'tt-connect-form'}>
-            <TTDropdown
-                title={'Connection type: ' + CONNECTION_TYPE_DESCS.get(currentType)}
-            >
-                {possibleTypes}
-            </TTDropdown>
-            <Form onSubmit={e => e.preventDefault()}>
-                {optionsForType}
+        const {connecting, currentAdvancedOptions, currentOptions} = this.props;
+        const {currentType} = currentOptions;
+        const isUDP = currentType === UD3ConnectionType.udp_min;
+        // "Simulated" isn't a real connection type a user picks here - it's only ever reached
+        // through the dedicated "Start simulation" testing action in Settings.
+        const types = [...CONNECTION_TYPE_DESCS.keys()].filter((type) => type !== UD3ConnectionType.simulated);
+        return <Form className={'fx-connect-form'} onSubmit={e => e.preventDefault()}>
+            <section className={'fx-card'}>
+                <div className={'fx-seg'} role={'group'} aria-label={'Connection type'}>
+                    {types.map((type) => <button
+                        type={'button'}
+                        key={type}
+                        aria-pressed={type === currentType}
+                        disabled={connecting}
+                        onClick={() => this.props.setOptions({currentType: type})}
+                    >{CONNECTION_TYPE_DESCS.get(type)}</button>)}
+                </div>
+                {isUDP ? this.makeUDPOptions() : this.makeSerialOptions()}
+                <button
+                    className={'fx-connect-button'}
+                    onClick={connecting ? ConnectForm.abort : this.connect}
+                    type={'submit'}
+                    disabled={!connecting && !areOptionsValid(currentOptions)}
+                >{connecting ? 'Abort connection' : 'Connect'}</button>
+                <ConnectMidiSelect enabled={currentAdvancedOptions.enableMIDIInput}/>
+            </section>
+            <section className={'fx-card'}>
                 <AdvancedOptionsForm
-                    currentOptions={this.props.currentAdvancedOptions}
+                    currentOptions={currentAdvancedOptions}
                     setOptions={this.props.setAdvancedOptions}
-                    connecting={this.props.connecting}
+                    connecting={connecting}
                     showMixer={false}
                 />
-                <Button
-                    onClick={this.props.connecting ? ConnectForm.abort : this.connect}
-                    variant={this.props.connecting ? 'warning' : 'primary'}
-                    type={'submit'}
-                    disabled={!this.props.connecting && !areOptionsValid(this.props.currentOptions)}
-                >{this.props.connecting ? 'Abort connection' : 'Connect'}</Button>
-                <ConnectMidiSelect enabled={this.props.currentAdvancedOptions.enableMIDIInput}/>
-            </Form>
+            </section>
             {this.makeConnectedSerialPopup()}
             {this.makeConnectedUDPPopup()}
-        </div>;
+        </Form>;
     }
 
-    private getConfigOptions(currentType: UD3ConnectionType): React.JSX.Element[] {
-        return currentType === UD3ConnectionType.udp_min ? this.makeUDPOptions() : this.makeSerialOptions();
-    }
-
-    private makeSerialOptions(): React.JSX.Element[] {
+    private makeSerialOptions(): React.ReactNode {
+        const {setOptions} = this.props;
         const options = this.props.currentOptions;
-        const auto = options.autoconnect;
-        const formElements = [
-            this.helper.makeCheckbox(
-                "Connect by vendor/product", auto, autoconnect => this.props.setOptions({autoconnect}), this.firstFieldRef,
-            ),
-        ];
-        if (options.autoconnect) {
-            formElements.push(this.helper.makeString(
-                "Vendor", options.autoVendorID, autoVendorID => this.props.setOptions({autoVendorID}),
-            ));
-            formElements.push(this.helper.makeString(
-                "Product", options.autoProductID, pid => this.props.setOptions({autoProductID: pid}),
-            ));
-        } else {
-            formElements.push(this.helper.makeSuggestedField(
+        const browse = () => this.setState({shownPopup: ShownPopup.serial});
+        return <>
+            {options.autoconnect ? <>
+                {this.helper.makeRow('Device', <div className={'fx-form-device'}>
+                    <Form.Control
+                        value={options.autoVendorID}
+                        onChange={(ev) => setOptions({autoVendorID: ev.target.value})}
+                        disabled={this.props.connecting}
+                        aria-label={'Vendor'}
+                        title={'USB vendor ID'}
+                        placeholder={'Vendor'}
+                    />
+                    <Form.Control
+                        value={options.autoProductID}
+                        onChange={(ev) => setOptions({autoProductID: ev.target.value})}
+                        disabled={this.props.connecting}
+                        aria-label={'Product'}
+                        title={'USB product ID'}
+                        placeholder={'Product'}
+                    />
+                    {this.helper.makeBrowseButton(browse)}
+                </div>)}
+            </> : this.helper.makeDeviceField(
                 'Port',
                 options.serialPort,
-                serialPort => this.props.setOptions({serialPort}),
-                this.state.availableSerialPorts.map(p => p.path),
-            ));
-        }
-        formElements.push(this.helper.makeButton(
-            'Show connected devices', () => this.setState({shownPopup: ShownPopup.serial}),
-        ));
-        formElements.push(this.helper.makeIntField(
-            'Baudrate', options.baudrate, baudrate => this.props.setOptions({baudrate}),
-        ));
-        return formElements;
+                (serialPort) => setOptions({serialPort}),
+                this.state.availableSerialPorts.map((port) => port.path),
+                browse,
+                this.firstFieldRef,
+            )}
+            {this.helper.makeIntField('Baudrate', options.baudrate, (baudrate) => setOptions({baudrate}))}
+            {this.helper.makeSwitch(
+                'Find by vendor and product', options.autoconnect, (autoconnect) => setOptions({autoconnect}),
+            )}
+        </>;
     }
 
-    private makeUDPOptions(): React.JSX.Element[] {
+    private makeUDPOptions(): React.ReactNode {
+        const {setOptions} = this.props;
         const options = this.props.currentOptions;
-        const suggestionStrings = this.state.udpSuggestions.map(
-            (s) => s.desc ? s.desc + ' (' + s.remoteIP + ')' : s.remoteIP,
-        );
-        const formElements = [
-            this.helper.makeCheckbox(
-                "Connect by name", options.useDesc, useDesc => this.props.setOptions({useDesc}), this.firstFieldRef,
-            ),
-        ];
-        if (options.useDesc) {
-            formElements.push(this.helper.makeString(
-                "UD3 Name", options.remoteDesc, remoteDesc => this.props.setOptions({remoteDesc}),
-            ));
-        } else {
-            formElements.push(this.helper.makeSuggestedField(
+        const browse = () => this.setState({shownPopup: ShownPopup.udp});
+        return <>
+            {options.useDesc ? this.helper.makeDeviceField(
+                'UD3 name',
+                options.remoteDesc,
+                (remoteDesc) => setOptions({remoteDesc}),
+                this.state.udpSuggestions.map((s) => s.desc).filter((desc) => desc),
+                browse,
+                this.firstFieldRef,
+            ) : this.helper.makeDeviceField(
                 'Remote IP',
                 options.remoteIP,
-                remoteIP => this.props.setOptions({remoteIP}),
-                suggestionStrings,
+                (remoteIP) => setOptions({remoteIP}),
+                this.state.udpSuggestions.map((s) => s.remoteIP),
+                browse,
                 this.firstFieldRef,
-            ));
-        }
-        formElements.push(this.helper.makeButton(
-            'Show connected devices',
-            () => this.setState({shownPopup: ShownPopup.udp}),
-        ));
-        formElements.push(this.helper.makeIntField(
-            'Remote port', options.udpMinPort, udpMinPort => this.props.setOptions({udpMinPort}),
-        ));
-        return formElements;
+            )}
+            {this.helper.makeIntField('Remote port', options.udpMinPort, (udpMinPort) => setOptions({udpMinPort}))}
+            {this.helper.makeSwitch('Find by name', options.useDesc, (useDesc) => setOptions({useDesc}))}
+        </>;
     }
 
     private connect() {
+        this.props.onConnect();
         processIPC.send(
             IPC_CONSTANTS_TO_MAIN.connect.connect,
             {...toSingleOptions(this.props.currentOptions), advanced: this.props.currentAdvancedOptions},

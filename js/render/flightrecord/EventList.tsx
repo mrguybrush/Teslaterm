@@ -24,10 +24,8 @@ export class FREventList extends TTComponent<EventListProps, {}> {
                     endTime={endTime}
                 />;
             });
-        // TODO move everything to proper classes, same in the row element
-        // TODO can I make sticky table header work with borders?
         return <div className={'tt-fr-list'}>
-            <Table bordered>
+            <Table>
                 <thead>
                     <tr>
                         <th>Time</th>

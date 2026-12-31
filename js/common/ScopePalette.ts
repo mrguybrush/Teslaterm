@@ -7,14 +7,20 @@
  * trace 0's red.
  */
 export const DEFAULT_TRACE_COLORS: string[] = [
-    "#ff3b3b",
-    "#ffb703",
-    "#00d68f",
-    "#0d7fc4",
-    "#a64dd6",
+    // Chosen for the dark scope glass and checked for colour-blind separation between neighbours,
+    // so the order matters: swapping two entries can put a pair next to each other that looks alike.
+    "#d97b3f",
+    "#3d95d6",
+    "#b1971c",
+    "#a96ad6",
+    "#21a07c",
     // Trace 5 is the Ontime_eff curve derived from its dial (see DerivedTelemetry).
-    "#00a8a8",
+    "#6f7ce6",
     // NUM_TRACES in Oscilloscope.tsx allows one more than the firmware currently assigns, so this
-    // last slot has a colour of its own ready rather than repeating red if it is ever used.
-    "#e06c00",
+    // last slot has a colour of its own ready rather than repeating the first if it is ever used.
+    "#e2618c",
 ];
+
+// The scope is drawn as a dark instrument glass in both themes.
+export const DEFAULT_SCOPE_BACKGROUND = "#0b0f0e";
+export const DEFAULT_SCOPE_GRID_LINE = "#22302c";

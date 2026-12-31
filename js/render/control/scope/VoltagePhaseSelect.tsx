@@ -13,7 +13,8 @@ export interface VoltagePhaseSelectProps {
 export function VoltagePhaseSelect(props: VoltagePhaseSelectProps) {
     return <Form.Select
         size={'sm'}
-        style={{width: '14em'}}
+        aria-label={'Voltage range'}
+        title={'Voltage range of the scope'}
         value={props.voltagePhases || 1}
         onChange={(ev) => processIPC.send(IPC_CONSTANTS_TO_MAIN.setVoltagePhases, Number(ev.target.value))}
     >

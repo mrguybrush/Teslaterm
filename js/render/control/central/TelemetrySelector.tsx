@@ -6,64 +6,64 @@ import {TTComponent} from "../../TTComponent";
 export interface TelemetrySelectorProps {
     shown: boolean;
     availableNames: string[];
+    // Already on screen, so these start out ticked
+    currentNames: string[];
     close: () => any;
 }
 
 interface TelemetrySelectorState {
-    selected: boolean[];
+    // Unset until something is changed
+    selected?: string[];
 }
 
 export class TelemetrySelector extends TTComponent<TelemetrySelectorProps, TelemetrySelectorState> {
     constructor(props) {
         super(props);
-        this.state = {selected: []};
+        this.state = {};
     }
 
     public render() {
         // TODO manual order specification?
-        const checkboxes = this.props.availableNames.map(
-            (name, id) => <Form.Check
-                type={'checkbox'}
-                key={id}
-                id={id.toString()}
-                onChange={ev => this.setSelected(id, ev.target.checked)}
-                checked={this.state.selected[id]}
-                label={name}
-            />,
-        );
+        const selected = this.getSelected();
         return (
-            <Modal
-                show={this.props.shown}
-                size={"lg"}
-            >
-                <Modal.Header>Select telemetry to show</Modal.Header>
-                <Modal.Body>{...checkboxes}</Modal.Body>
+            <Modal show={this.props.shown} onHide={() => this.close()} centered>
+                <Modal.Header><Modal.Title>Telemetry on the overview</Modal.Title></Modal.Header>
+                <Modal.Body className={'fx-check-grid'}>
+                    {this.props.availableNames.length === 0 && 'The coils have not reported any telemetry yet.'}
+                    {this.props.availableNames.map((name) => <Form.Check
+                        type={'checkbox'}
+                        key={name}
+                        id={'telemetry-' + name}
+                        onChange={(ev) => this.setState({
+                            selected: ev.target.checked ? [...selected, name] : selected.filter((n) => n !== name),
+                        })}
+                        checked={selected.includes(name)}
+                        label={name}
+                    />)}
+                </Modal.Body>
                 <Modal.Footer>
-                    <Button onClick={() => this.setAndClose()}>Select</Button>
-                    <Button onClick={() => this.close()}>Abort</Button>
+                    <Button variant={'secondary'} onClick={() => this.close()}>Cancel</Button>
+                    <Button onClick={() => this.setAndClose()}>Show selected</Button>
                 </Modal.Footer>
             </Modal>
         );
     }
 
-    private setSelected(i: number, checked: boolean) {
-        this.setState((oldState) => {
-            const newSelected = [...oldState.selected];
-            newSelected[i] = checked;
-            return {selected: newSelected};
-        });
+    private getSelected() {
+        return this.state.selected || this.props.currentNames;
     }
 
     private setAndClose() {
+        const selected = this.getSelected();
         processIPC.send(
             IPC_CONSTANTS_TO_MAIN.centralTab.setCentralTelemetry,
-            this.props.availableNames.filter((_, i) => this.state.selected[i]),
+            this.props.availableNames.filter((name) => selected.includes(name)),
         );
         this.close();
     }
 
     private close() {
-        this.setState({selected: []});
+        this.setState({selected: undefined});
         this.props.close();
     }
 }

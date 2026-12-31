@@ -63,9 +63,15 @@ export class TrPwEditor extends TTComponent<TrPwEditorProps, TrPwEditorState> {
     }
 
     public render(): React.ReactNode {
-        return <div className={"tt-tr-pw-row"}>
-            <Form.Label>max_tr_pw</Form.Label>
+        return <div className={"fx-rail-block fx-field-row"}>
+            <Form.Label
+                htmlFor={`max-tr-pw-${this.props.coil}`}
+                title={"max_tr_pw: longest ontime the UD3 allows in TR mode, in µs"}
+            >
+                Ontime limit
+            </Form.Label>
             <Form.Control
+                id={`max-tr-pw-${this.props.coil}`}
                 type={"number"}
                 size={"sm"}
                 value={this.state.value}
@@ -77,6 +83,7 @@ export class TrPwEditor extends TTComponent<TrPwEditorProps, TrPwEditorState> {
                 variant={"secondary"}
                 disabled={this.props.disabled}
                 onClick={() => this.requestValue()}
+                title={"Read the current value from the coil"}
             >
                 Load
             </Button>
@@ -85,8 +92,9 @@ export class TrPwEditor extends TTComponent<TrPwEditorProps, TrPwEditorState> {
                 variant={this.state.saved ? "success" : "secondary"}
                 disabled={this.props.disabled}
                 onClick={() => this.save()}
+                title={"Send to the coil and store in its EEPROM"}
             >
-                Save
+                {this.state.saved ? "Saved" : "Save"}
             </Button>
         </div>;
     }

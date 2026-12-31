@@ -96,15 +96,15 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
         return <div className={"tt-telemetry-debug-panel"}>
             <div className={"tt-telemetry-debug-columns"}>
                 <div className={"tt-telemetry-debug-column"}>
-                    <h6>Gauge/Meter channels</h6>
+                    <h3>Gauge/Meter channels</h3>
                     {this.makeGaugeTable()}
                 </div>
                 <div className={"tt-telemetry-debug-column"}>
-                    <h6>Scope/chart channels</h6>
+                    <h3>Scope/chart channels</h3>
                     {this.makeScopeTable()}
                 </div>
                 <div className={"tt-telemetry-debug-column"}>
-                    <h6>
+                    <h3>
                         Config parameters (config_get){" "}
                         <Button
                             size={"sm"}
@@ -114,7 +114,7 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
                         >
                             {this.state.loadingConfig ? "Loading..." : "Load"}
                         </Button>
-                    </h6>
+                    </h3>
                     {this.makeConfigTable()}
                 </div>
             </div>
@@ -133,7 +133,7 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
         if (this.state.configParams.length === 0) {
             return <p>No response received from the coil (timed out).</p>;
         }
-        return <Table bordered size={"sm"}>
+        return <Table size={"sm"}>
             <thead>
             <tr>
                 <th>Name</th>
@@ -160,7 +160,7 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
         if (rows.length === 0) {
             return <p>No gauge channels received yet.</p>;
         }
-        return <Table bordered size={"sm"}>
+        return <Table size={"sm"}>
             <thead>
             <tr>
                 <th>ID</th>
@@ -191,7 +191,7 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
         if (rows.length === 0) {
             return <p>No scope channels received yet.</p>;
         }
-        return <Table bordered size={"sm"}>
+        return <Table size={"sm"}>
             <thead>
             <tr>
                 <th>ID</th>

@@ -62,19 +62,6 @@ function formatFreq(freq: number): string {
     return freq >= 1000 ? `${(freq / 1000).toFixed(freq >= 10000 ? 0 : 1)}k` : freq.toFixed(0);
 }
 
-// The golden angle spreads hues about as far apart as possible for however many points exist,
-// rather than cycling a short fixed palette that repeats (and collides) once there are more points
-// than colours. Id-keyed, not index-keyed, so a point keeps its colour as others are added/removed.
-const GOLDEN_ANGLE_DEG = 137.50776;
-
-function pointColor(id: number, enabled: boolean): string {
-    if (!enabled) {
-        return '#8a8a8a';
-    }
-    const hue = (id * GOLDEN_ANGLE_DEG) % 360;
-    return `hsl(${hue.toFixed(1)}, 85%, 62%)`;
-}
-
 /**
  * A FabFilter-style curve: a draggable point per band (both axes free), scroll to change a point's
  * Q, double-click empty space to add one, right-click or Delete to remove the selected one. Not
@@ -284,14 +271,16 @@ export class EqualizerCurve extends TTComponent<EqualizerCurveProps, EqualizerCu
             return;
         }
         const {width, height} = this.state;
-        canvas.width = width;
-        canvas.height = height;
+        const scale = window.devicePixelRatio || 1;
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
         const ctx = canvas.getContext('2d');
         if (!ctx) {
             return;
         }
+        ctx.scale(scale, scale);
 
-        ctx.fillStyle = '#1c1c1c';
+        ctx.fillStyle = '#0b0f0e';
         ctx.fillRect(0, 0, width, height);
 
         this.drawGrid(ctx, width, height);
@@ -300,35 +289,38 @@ export class EqualizerCurve extends TTComponent<EqualizerCurveProps, EqualizerCu
     }
 
     private drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number) {
-        ctx.font = '10px sans-serif';
+        ctx.font = '12px Bahnschrift, sans-serif';
         ctx.lineWidth = 1;
         for (const freq of GRID_FREQUENCIES) {
             if (freq < MIN_FREQ_HZ || freq > MAX_FREQ_HZ) {
                 continue;
             }
             const x = freqToX(freq, width);
-            ctx.strokeStyle = '#3a3a3a';
+            ctx.strokeStyle = '#22302c';
             ctx.beginPath();
             ctx.moveTo(x, 0);
             ctx.lineTo(x, height);
             ctx.stroke();
-            ctx.fillStyle = '#888';
+            ctx.fillStyle = '#8b9a95';
             // A row of its own well above the very bottom edge - the 0% gain gridline's label sits
             // right at that edge (see below), and at the low end of the frequency axis the two used
             // to land almost exactly on top of each other, painting over each other into unreadable
             // overlapping text.
-            ctx.fillText(`${formatFreq(freq)} Hz`, x + 3, height - 16);
+            const label = `${formatFreq(freq)} Hz`;
+            const labelWidth = ctx.measureText(label).width;
+            // The last line can be right at the edge, with no room left beside it
+            ctx.fillText(label, x + 4 + labelWidth > width ? x - 4 - labelWidth : x + 4, height - 18);
         }
         for (const gain of GRID_GAIN_STEPS) {
             const y = gainToY(gain, height);
-            ctx.strokeStyle = gain === UNITY_GAIN_PERCENT ? '#666' : '#3a3a3a';
+            ctx.strokeStyle = gain === UNITY_GAIN_PERCENT ? '#5f6e69' : '#22302c';
             ctx.lineWidth = gain === UNITY_GAIN_PERCENT ? 2 : 1;
             ctx.beginPath();
             ctx.moveTo(0, y);
             ctx.lineTo(width, y);
             ctx.stroke();
-            ctx.fillStyle = '#888';
-            ctx.fillText(`${gain}%`, 3, y - 3);
+            ctx.fillStyle = '#8b9a95';
+            ctx.fillText(`${gain}%`, 6, y - 4);
         }
     }
 
@@ -344,13 +336,13 @@ export class EqualizerCurve extends TTComponent<EqualizerCurveProps, EqualizerCu
                 ctx.lineTo(x, y);
             }
         }
-        ctx.strokeStyle = enabled ? '#e0b400' : '#5a5a5a';
+        ctx.strokeStyle = enabled ? '#e39257' : '#5f6e69';
         ctx.lineWidth = 2;
         ctx.stroke();
         ctx.lineTo(width, height);
         ctx.lineTo(0, height);
         ctx.closePath();
-        ctx.fillStyle = enabled ? 'rgba(224, 180, 0, 0.12)' : 'rgba(255, 255, 255, 0.04)';
+        ctx.fillStyle = enabled ? 'rgba(227, 146, 87, 0.13)' : 'rgba(255, 255, 255, 0.04)';
         ctx.fill();
     }
 
@@ -363,21 +355,21 @@ export class EqualizerCurve extends TTComponent<EqualizerCurveProps, EqualizerCu
 
             ctx.beginPath();
             ctx.arc(x, y, active ? POINT_RADIUS + 2 : POINT_RADIUS, 0, Math.PI * 2);
-            ctx.fillStyle = pointColor(point.id, this.props.enabled);
+            ctx.fillStyle = this.props.enabled ? '#e39257' : '#8b9a95';
             ctx.fill();
             ctx.lineWidth = 2;
-            ctx.strokeStyle = active ? '#ffffff' : '#0c0c0c';
+            ctx.strokeStyle = active ? '#ffffff' : '#0b0f0e';
             ctx.stroke();
 
             if (active) {
                 const label =
                     `${formatFreq(point.freqHz)} Hz   ${point.gainPercent.toFixed(0)}%   Q ${point.q.toFixed(2)}`;
-                ctx.font = 'bold 11px sans-serif';
+                ctx.font = '600 13px Bahnschrift, sans-serif';
                 const textWidth = ctx.measureText(label).width;
                 const labelX = Math.min(Math.max(x - textWidth / 2, 2), width - textWidth - 2);
                 const labelY = y > 20 ? y - 14 : y + 24;
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-                ctx.fillRect(labelX - 4, labelY - 11, textWidth + 8, 16);
+                ctx.fillStyle = 'rgba(20, 27, 25, 0.92)';
+                ctx.fillRect(labelX - 4, labelY - 14, textWidth + 8, 19);
                 ctx.fillStyle = '#fff';
                 ctx.fillText(label, labelX, labelY);
             }

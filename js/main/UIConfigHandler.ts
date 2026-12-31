@@ -3,7 +3,7 @@ import {UD3ConnectionType} from "../common/constants";
 import {ChannelID, ConnectionPreset} from "../common/IPCConstantsToRenderer";
 import {VolumeChannel, VolumeKey, VolumeUpdate} from "../common/MixerTypes";
 import {AdvancedOptions, PhysicalMixerType} from "../common/Options";
-import {DEFAULT_TRACE_COLORS} from "../common/ScopePalette";
+import {DEFAULT_SCOPE_BACKGROUND, DEFAULT_SCOPE_GRID_LINE, DEFAULT_TRACE_COLORS} from "../common/ScopePalette";
 import {FullConnectionOptions, UD3ConnectionOptions} from "../common/SingleConnectionOptions";
 import {CoilMixerState, FullUIConfig, SavedMixerState, SyncedUIConfig} from "../common/UIConfig";
 import {getOptionalUD3Connection} from "./connection/connection";
@@ -75,6 +75,10 @@ function fixAdvancedOptions(config: Partial<AdvancedOptions>): AdvancedOptions {
     return fixed;
 }
 
+function hasClassicScopeColors(object: Partial<SyncedUIConfig>) {
+    return object.scopeBackgroundColor === '#f0f0f0' && object.scopeGridColor === '#bfbfbf';
+}
+
 function fixSyncedConfig(object: Partial<SyncedUIConfig>) {
     if (object.connectionPresets === undefined) {
         object.connectionPresets = [];
@@ -88,7 +92,7 @@ function fixSyncedConfig(object: Partial<SyncedUIConfig>) {
         fixConnectionPreset(preset, object.lastConnectOptions, object.advancedOptions);
     }
     if (object.darkMode === undefined) {
-        object.darkMode = false;
+        object.darkMode = true;
     }
     if (object.recordVideo === undefined) {
         object.recordVideo = false;
@@ -108,11 +112,18 @@ function fixSyncedConfig(object: Partial<SyncedUIConfig>) {
     if (object.voltagePhases === undefined) {
         object.voltagePhases = 1;
     }
+    if (hasClassicScopeColors(object)) {
+        // A config copied over from classic Teslaterm with its scope colours never touched: those
+        // were made for a light grey scope and are unreadable on this version's dark glass.
+        object.scopeBackgroundColor = undefined;
+        object.scopeGridColor = undefined;
+        object.scopeTraceColors = undefined;
+    }
     if (object.scopeBackgroundColor === undefined) {
-        object.scopeBackgroundColor = '#f0f0f0';
+        object.scopeBackgroundColor = DEFAULT_SCOPE_BACKGROUND;
     }
     if (object.scopeGridColor === undefined) {
-        object.scopeGridColor = '#bfbfbf';
+        object.scopeGridColor = DEFAULT_SCOPE_GRID_LINE;
     }
     if (object.scopeTraceColors === undefined) {
         object.scopeTraceColors = [...DEFAULT_TRACE_COLORS];

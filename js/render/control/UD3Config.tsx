@@ -1,5 +1,5 @@
 import React, {CSSProperties} from "react";
-import {Button, Col, Form, Row, Tab, Tabs} from "react-bootstrap";
+import {Button, Form, Tab, Tabs} from "react-bootstrap";
 import {CoilID} from "../../common/constants";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {UD3ConfigOption, UD3ConfigType} from '../../common/IPCConstantsToRenderer';
@@ -38,17 +38,16 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
         return (
             <div>
                 {this.makeTabs()}
-                <div>
-                    <Button onClick={() => this.sendAndClose()}>Send to UD3</Button>
+                <div className={'fx-dialog-actions'}>
+                    <Button variant={'secondary'} onClick={() => this.saveJSON()}>Save as JSON</Button>
+                    <Button variant={'secondary'} onClick={() => this.loadJSON()}>Load from JSON</Button>
+                    <span className={'fx-top-spacer'}/>
+                    <Button variant={'secondary'} onClick={this.props.close}>Discard</Button>
+                    <Button variant={'warning'} onClick={() => this.sendAndClose()}>Send to UD3</Button>
                     <Button onClick={() => {
                         this.sendAndClose();
                         commands(this.props.coil).saveEEPROM();
                     }}>Send & save to EEPROM</Button>
-                    <Button onClick={this.props.close}>Discard</Button>
-                </div>
-                <div>
-                    <Button onClick={() => this.saveJSON()}>Save as JSON</Button>
-                    <Button onClick={() => this.loadJSON()}>Load from JSON</Button>
                 </div>
             </div>
         );
@@ -83,10 +82,14 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
 
     private makeOption(option: IndexedOption): React.JSX.Element {
         return (
-            <Form.Group as={Row} key={option.index}>
-                <Form.Label column={'sm'}>{option.option.name}</Form.Label>
-                <Col>
+            <div className={'fx-config-row'} key={option.index}>
+                <Form.Label htmlFor={`ud3-config-${option.index}`}>
+                    <b>{option.option.name}</b>
+                    <Form.Text>{option.option.help}</Form.Text>
+                </Form.Label>
+                <div>
                     <Form.Control
+                        id={`ud3-config-${option.index}`}
                         type={UD3Config.getTypeFor(option.option.type)}
                         onChange={(ev: React.ChangeEvent<HTMLInputElement>) => {
                             const newValues = [...this.state.current];
@@ -96,12 +99,9 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
                         }}
                         value={option.option.current}
                     />
-                    {option.option.type !== UD3ConfigType.TYPE_STRING && this.makeMinMaxDesc(option.option)}<br/>
-                    <Form.Text
-                        className={'text-muted'}
-                    >{option.option.help}</Form.Text>
-                </Col>
-            </Form.Group>
+                    {option.option.type !== UD3ConfigType.TYPE_STRING && this.makeMinMaxDesc(option.option)}
+                </div>
+            </div>
         );
     }
 
@@ -118,9 +118,7 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
     }
 
     private makeMinMaxDesc(option: UD3ConfigOption) {
-        return <Form.Text className={'text-muted'}>
-            Min: {option.min} Max: {option.max}
-        </Form.Text>;
+        return <Form.Text className={'fx-num'}>{option.min} to {option.max}</Form.Text>;
     }
 
     private sendAndClose() {
@@ -170,7 +168,6 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
                 } catch (e) {
                     console.log("Failed to load data: ", e);
                 }
-                document.removeChild(input);
             };
         };
         input.click();

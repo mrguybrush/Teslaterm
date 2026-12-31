@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import React from "react";
 import {Button, Form} from "react-bootstrap";
+import {PauseFill, PlayFill} from "react-bootstrap-icons";
 import {TelemetryEvent} from "../../common/constants";
 import {FRDisplayEventType} from "../../common/FlightRecorderTypes";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
@@ -9,14 +10,13 @@ import {isShownAsDial, isShownAsTrace} from "../../common/TelemetryVisibility";
 import {FRDisplayData} from "../connect/ConnectScreen";
 import {Gauge, GaugeProps} from "../control/gauges/Gauge";
 import {applyRangeOverride, voltagePerDivFor} from "../control/scope/RangeOverride";
-import {ScopeSettings} from "../control/scope/ScopeSettings";
-import {ScopeStatistics} from "../control/scope/ScopeStatistics";
+import {ScopeChannels, toggleInSet} from "../control/scope/ScopeChannels";
 import {OscilloscopeTrace, TraceConfig, TraceStats} from "../control/scope/Trace";
 import {Traces} from "../control/scope/Traces";
 import {VoltagePhaseSelect} from "../control/scope/VoltagePhaseSelect";
-import {SimpleSliderFixedTitle} from "../control/sliders/SimpleSlider";
 import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
+import {fillStyle} from "../ui/fill";
 import {SessionVideo} from "./SessionVideo";
 import {ExportResolution, exportTelemetryVideo, VideoExportState} from "./VideoExport";
 
@@ -48,6 +48,7 @@ export interface TelemetryTabState {
     includeVideoInExport: boolean;
     exportFps: number;
     exportResolution: ExportResolution;
+    hidden: ReadonlySet<string>;
 }
 
 export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabState> {
@@ -78,7 +79,7 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
         let nextChartStates: ChartState[] = [...chartStates[0]];
         const minTimeDelt = 0.1;
         const eventList = this.props.events.events;
-        const endTime = eventList[eventList.length - 1].time;
+        const endTime = eventList[eventList.length - 1]?.time ?? 0;
         for (const event of eventList) {
             if (event.type !== FRDisplayEventType.telemetry) {
                 continue;
@@ -144,6 +145,7 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
             exportProgress: 0,
             exportResolution: 'hd_ready',
             exporting: false,
+            hidden: new Set(),
             includeVideoInExport: false,
             lastIndexToShow: 0,
             playing: false,
@@ -217,100 +219,100 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
 
     public render() {
         const state = this.state.telemetryStates[this.state.lastIndexToShow];
+        if (!state) {
+            // Happens with very short sessions, and with coils which never sent any meters
+            return <div className={'fx-empty'}>This session has no telemetry. The event list may still have entries.</div>;
+        }
         const traces = this.state.chartStates[state.chartStateIndex]
             .map((_, i) => this.makeTraceAt(state.chartStateIndex, i))
             .filter((t) => isShownAsTrace(t.config.name));
-        return (
-            <div className='tt-fr-telemetry'>
-                <div className='tt-fr-telemetry-control'>
-                    <SimpleSliderFixedTitle
-                        title={`Showing at ${state.time.toFixed(3)} seconds`}
-                        min={0}
-                        max={this.state.telemetryStates.length - 1}
-                        value={this.state.lastIndexToShow}
-                        setValue={(value) => {
-                            this.stopPlayback();
-                            this.setState({lastIndexToShow: value});
-                        }}
-                        visuallyEnabled={true}
-                        disabled={false}
+        const {exportError, exporting, hidden} = this.state;
+        return <div className={'fx-replay'}>
+            <div className={'fx-replay-view'}>
+                <div className={'tt-scope'}>
+                    <div className={'fx-scope-bar'}>
+                        <div className={'tt-media-progress'}>Recorded telemetry</div>
+                        <VoltagePhaseSelect voltagePhases={this.props.voltagePhases}/>
+                    </div>
+                    <ScopeChannels
+                        traces={traces}
+                        hidden={hidden}
+                        toggle={(name) => this.setState((old) => ({hidden: toggleInSet(old.hidden, name)}))}
                     />
-                    <Button
-                        variant={this.state.playing ? 'primary' : 'secondary'}
-                        size={'sm'}
-                        onClick={() => this.togglePlayback()}
-                    >
-                        {this.state.playing ? 'Pause' : 'Play'}
-                    </Button>
-                    <Button
-                        variant={this.state.exportError ? 'danger' : 'secondary'}
-                        size={'sm'}
-                        disabled={this.state.exporting}
-                        title={this.state.exportError ? `Export failed: ${this.state.exportError}` : undefined}
-                        onClick={() => this.exportVideo()}
-                    >
-                        {this.state.exporting
-                            ? `Exporting… ${Math.round(this.state.exportProgress * 100)}%`
-                            : this.state.exportError ? 'Export failed - retry?' : 'Export as video'}
-                    </Button>
+                    <div className={'fx-glass'}>
+                        <Traces traces={traces.filter((t) => !hidden.has(t.config.name))}/>
+                    </div>
+                </div>
+                <div className={'fx-meters'}>
+                    {state.gauges
+                        .filter((p) => p !== undefined && isShownAsDial(p.config.name))
+                        .map((p, i) => <Gauge {...p} key={i}/>)}
+                </div>
+                {this.makeVideo(state)}
+            </div>
+            <div className={'fx-card fx-replay-bar'}>
+                <button
+                    type={'button'}
+                    className={'fx-play'}
+                    aria-label={this.state.playing ? 'Pause' : 'Play'}
+                    title={this.state.playing ? 'Pause' : 'Play'}
+                    onClick={() => this.togglePlayback()}
+                >{this.state.playing ? <PauseFill/> : <PlayFill/>}</button>
+                {this.makeTimeProgress(state)}
+                <input
+                    type={'range'}
+                    className={'fx-range'}
+                    aria-label={'Position'}
+                    min={0}
+                    max={this.state.telemetryStates.length - 1}
+                    value={this.state.lastIndexToShow}
+                    style={fillStyle(this.state.lastIndexToShow, 0, this.state.telemetryStates.length - 1)}
+                    onChange={(ev) => {
+                        this.stopPlayback();
+                        this.setState({lastIndexToShow: ev.target.valueAsNumber});
+                    }}
+                />
+                <div className={'fx-replay-export'}>
+                    {this.props.events.videoPath && <Form.Check
+                        type={'checkbox'}
+                        id={'export-include-video'}
+                        label={'With session video'}
+                        checked={this.state.includeVideoInExport}
+                        disabled={exporting}
+                        onChange={(ev) => this.setState({includeVideoInExport: ev.target.checked})}
+                    />}
                     <Form.Select
-                        size={'sm'}
-                        style={{width: 'auto'}}
+                        aria-label={'Export frame rate'}
                         title={'Export frame rate'}
                         value={this.state.exportFps}
-                        disabled={this.state.exporting}
+                        disabled={exporting}
                         onChange={(ev) => this.setState({exportFps: Number(ev.target.value)})}
                     >
-                        <option value={10}>10 fps</option>
-                        <option value={15}>15 fps</option>
-                        <option value={24}>24 fps</option>
-                        <option value={30}>30 fps</option>
-                        <option value={60}>60 fps</option>
+                        {[10, 15, 24, 30, 60].map((fps) => <option value={fps} key={fps}>{fps} fps</option>)}
                     </Form.Select>
                     <Form.Select
-                        size={'sm'}
-                        style={{width: 'auto'}}
+                        aria-label={'Export resolution'}
                         title={'Export resolution'}
                         value={this.state.exportResolution}
-                        disabled={this.state.exporting}
+                        disabled={exporting}
                         onChange={(ev) => this.setState({exportResolution: ev.target.value as ExportResolution})}
                     >
                         <option value={'hd_ready'}>HD Ready (1280×720)</option>
                         <option value={'full_hd'}>Full HD (1920×1080)</option>
                     </Form.Select>
-                    {this.props.events.videoPath && <Form.Check
-                        type={'checkbox'}
-                        id={'export-include-video'}
-                        label={'Include session video'}
-                        checked={this.state.includeVideoInExport}
-                        disabled={this.state.exporting}
-                        onChange={(ev) => this.setState({includeVideoInExport: ev.target.checked})}
-                    />}
-                </div>
-                <div className='tt-fr-telemetry-display'>
-                    <div className={'tt-fr-scope'}>
-                        <div className={'tt-scope-top-row'}>
-                            {this.makeTimeProgress(state)}
-                            <VoltagePhaseSelect voltagePhases={this.props.voltagePhases}/>
-                        </div>
-                        <div className={'tt-scope-middle-row'}>
-                            <Traces traces={traces}/>
-                            <ScopeSettings traces={traces}/>
-                        </div>
-                        <ScopeStatistics
-                            traces={traces}
-                            clearStats={() => {}}
-                        />
-                    </div>
-                    <div className={'tt-gauges'}>
-                        {state.gauges
-                            .filter((p) => p !== undefined && isShownAsDial(p.config.name))
-                            .map((p, i) => <Gauge {...p} key={i}/>)}
-                    </div>
-                    {this.makeVideo(state)}
+                    <Button
+                        variant={exportError ? 'danger' : 'primary'}
+                        disabled={exporting}
+                        title={exportError ? `Export failed: ${exportError}` : undefined}
+                        onClick={() => this.exportVideo()}
+                    >
+                        {exporting
+                            ? `Exporting… ${Math.round(this.state.exportProgress * 100)}%`
+                            : exportError ? 'Export failed, retry?' : 'Export as video'}
+                    </Button>
                 </div>
             </div>
-        );
+        </div>;
     }
 
     private async exportVideo() {
@@ -423,13 +425,9 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
         const startTime = states[0].time;
         const totalDuration = states[states.length - 1].time - startTime;
         const elapsed = state.time - startTime;
-        const fraction = totalDuration > 0 ? Math.max(0, Math.min(1, elapsed / totalDuration)) : 0;
-        return <div className={'tt-fr-time-progress'}>
-            <div className={'tt-fr-time-progress-bar'} style={{width: `${(fraction * 100).toFixed(2)}%`}}/>
-            <span className={'tt-fr-time-progress-label'}>
-                t = {elapsed.toFixed(3)} s / {totalDuration.toFixed(3)} s
-            </span>
-        </div>;
+        return <span className={'fx-num fx-replay-time'}>
+            <b>{elapsed.toFixed(2)}</b> / {totalDuration.toFixed(2)} s
+        </span>;
     }
 
     private makeMeter(config: MeterConfig): GaugeProps {

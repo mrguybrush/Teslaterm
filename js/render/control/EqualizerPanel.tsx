@@ -15,6 +15,7 @@ import {
 } from "../../common/MidiEqualizer";
 import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
+import {fillStyle} from "../ui/fill";
 import {EqualizerCurve} from "./EqualizerCurve";
 
 export interface EqualizerPanelProps {
@@ -73,20 +74,23 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
                     onChange={(ev) => this.setEnabled(ev.target.checked)}
                 />
                 <OverlayTrigger trigger={'click'} placement={'right'} overlay={infoPopover} rootClose={true}>
-                    <Button variant={'link'} size={'sm'} className={'tt-equalizer-info-button'}>
+                    <Button variant={'link'} size={'sm'} aria-label={'What the equalizer does'}>
                         <InfoCircle/>
                     </Button>
                 </OverlayTrigger>
                 <Button
-                    variant={'outline-secondary'}
+                    variant={'secondary'}
                     size={'sm'}
-                    className={'tt-equalizer-reset-button'}
                     disabled={this.state.points.length === 0}
                     onClick={() => this.resetCurve()}
                     title={'Remove every point and start over'}
                 >
                     <ArrowCounterclockwise/> Reset
                 </Button>
+                <span className={'fx-muted'}>
+                    {this.state.points.length === 0 ? 'Double-click the curve to add a point' :
+                        'Drag to move, scroll for Q, right-click to remove'}
+                </span>
             </div>
             <div className={'tt-equalizer-body'}>
                 <EqualizerCurve
@@ -100,7 +104,9 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
                     <span className={'tt-eq-q-label'}>Q</span>
                     <input
                         type={'range'}
-                        className={'tt-eq-q-slider'}
+                        className={'fx-fader'}
+                        aria-label={'Q of the selected point'}
+                        style={fillStyle(selectedPoint ? qToNormalized(selectedPoint.q) : 0, 0, 1)}
                         min={0}
                         max={1}
                         step={0.001}
