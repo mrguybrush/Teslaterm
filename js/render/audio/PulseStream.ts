@@ -1,3 +1,5 @@
+import {SparkSound} from "./SparkSound";
+
 export interface PulseSound {
     frequency: number;
     // In ms. Without bursts one of them is 0.
@@ -24,11 +26,12 @@ export class PulseStream {
     private nextChunk: number;
     private untilPulse = 0;
     private burstPosition = 0;
-    private loudness = 0;
+    private readonly spark: SparkSound;
 
     constructor(context: AudioContext, destination: AudioNode, sound: PulseSound) {
         this.context = context;
         this.sound = sound;
+        this.spark = new SparkSound(context.sampleRate);
         this.gain = context.createGain();
         this.gain.gain.setValueAtTime(0, context.currentTime);
         this.gain.gain.linearRampToValueAtTime(sound.level, context.currentTime + 0.004);
@@ -75,7 +78,6 @@ export class PulseStream {
         const rate = this.context.sampleRate;
         const buffer = this.context.createBuffer(1, Math.round(CHUNK_SECONDS * rate), rate);
         const samples = buffer.getChannelData(0);
-        const fade = Math.exp(-1 / (Math.min(0.0012, 0.3 / frequency) * rate));
         const bursts = burstOn > 0 && burstOff > 0;
         const burstSamples = burstOn / 1000 * rate;
         const periodSamples = (burstOn + burstOff) / 1000 * rate;
@@ -87,11 +89,10 @@ export class PulseStream {
             if (--this.untilPulse <= 0) {
                 this.untilPulse += rate / frequency;
                 if (!bursts || this.burstPosition < burstSamples) {
-                    this.loudness += 0.75 + 0.5 * (Math.random() - 0.5);
+                    this.spark.strike(frequency);
                 }
             }
-            samples[i] = this.loudness;
-            this.loudness *= fade;
+            samples[i] = this.spark.next();
         }
         return buffer;
     }

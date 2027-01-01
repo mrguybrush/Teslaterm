@@ -2,12 +2,25 @@ import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {VisualizerEvent} from "../../common/VisualizerTypes";
 import {processIPC} from "../ipc/IPCProvider";
 import {PulseSound, PulseStream} from "./PulseStream";
+import {makeSparkTone} from "./SparkSound";
 
-// Real "singing" Tesla coils make sound by gating the spark on/off at audio rate, which produces
-// a harsh, buzzy tone close to a square/pulse wave rather than anything resembling a sampled
-// instrument - so a plain oscillator synth gets closer to the real thing than a MIDI sample
-// library would, with none of the download size. Shared between the MIDI playlist's local preview
-// player and the piano's local preview toggle.
+// A singing Tesla coil makes one spark per cycle of the tone. Rows of calculated sparks come much closer to that than
+// any oscillator or sampled instrument. Shared between the MIDI playlist's local preview, the shows and the piano.
+const NOTE_LEVEL = .5;
+const DRIVE = 2.2;
+const MASTER_LEVEL = .16;
+
+interface ActiveNote {
+    // At which the source plays at its normal speed
+    baseFrequency: number;
+    source: AudioBufferSourceNode;
+    gain: GainNode;
+}
+
+function frequencyOf(midiNote: number) {
+    return 440 * Math.pow(2, (midiNote - 69) / 12);
+}
+
 let numSynths = 0;
 
 function visualize(event: VisualizerEvent) {
@@ -19,42 +32,26 @@ export class CoilSynth {
     private audioContext: AudioContext | undefined;
     private noteBus: AudioNode | undefined;
     private pulses: PulseStream | undefined;
-    private readonly activeNotes: Map<string, { oscillators: OscillatorNode[], gain: GainNode }> = new Map();
+    private readonly tones = new Map<number, AudioBuffer>();
+    private readonly activeNotes: Map<string, ActiveNote> = new Map();
 
     // level: 0 to 1
     public noteOn(key: string, midiNote: number, level: number = 1) {
         this.ensureContext();
         this.noteOff(key);
         visualize({key: this.visualizerKey + key, level, note: midiNote, type: 'noteOn'});
-        const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
         const now = this.audioContext.currentTime;
-
         const gain = this.audioContext.createGain();
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.25 * level, now + 0.004);
-
-        // A base square wave plus a faint octave-up layer with a little random detune on each,
-        // to avoid an overly clean/electronic tone and get closer to a real coil's crackle.
-        const osc1 = this.audioContext.createOscillator();
-        osc1.type = 'square';
-        osc1.frequency.value = freq;
-        osc1.detune.value = (Math.random() - 0.5) * 10;
-
-        const osc2 = this.audioContext.createOscillator();
-        osc2.type = 'square';
-        osc2.frequency.value = freq;
-        osc2.detune.value = 1200 + (Math.random() - 0.5) * 10;
-        const osc2Gain = this.audioContext.createGain();
-        osc2Gain.gain.value = 0.3;
-
-        osc1.connect(gain);
-        osc2.connect(osc2Gain);
-        osc2Gain.connect(gain);
+        gain.gain.setValueAtTime(NOTE_LEVEL * level, now);
+        const source = this.audioContext.createBufferSource();
+        source.buffer = this.getTone(midiNote);
+        source.loop = true;
+        source.connect(gain);
         gain.connect(this.noteBus);
-        osc1.start();
-        osc2.start();
+        // From the very first sample, which is the edge of a spark
+        source.start();
 
-        this.activeNotes.set(key, {gain, oscillators: [osc1, osc2]});
+        this.activeNotes.set(key, {baseFrequency: frequencyOf(midiNote), gain, source});
     }
 
     public noteOff(key: string) {
@@ -67,8 +64,8 @@ export class CoilSynth {
         const now = this.audioContext.currentTime;
         active.gain.gain.cancelScheduledValues(now);
         active.gain.gain.setValueAtTime(active.gain.gain.value, now);
-        active.gain.gain.linearRampToValueAtTime(0, now + 0.02);
-        active.oscillators.forEach((osc) => osc.stop(now + 0.03));
+        active.gain.gain.linearRampToValueAtTime(0, now + 0.008);
+        active.source.stop(now + 0.02);
     }
 
     // Smoothly re-pitches an already-sounding note - used for the piano's slide/glide effect,
@@ -78,16 +75,13 @@ export class CoilSynth {
         if (!active || !this.audioContext) {
             return;
         }
-        const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
-        const now = this.audioContext.currentTime;
-        for (const osc of active.oscillators) {
-            osc.frequency.setTargetAtTime(freq, now, 0.01);
-        }
+        const rate = frequencyOf(midiNote) / active.baseFrequency;
+        active.source.playbackRate.setTargetAtTime(rate, this.audioContext.currentTime, 0.01);
     }
 
     /** Changes the level of a note that is already sounding. */
     public setNoteLevel(key: string, level: number) {
-        this.activeNotes.get(key)?.gain.gain.setTargetAtTime(0.25 * level, this.audioContext.currentTime, 0.01);
+        this.activeNotes.get(key)?.gain.gain.setTargetAtTime(NOTE_LEVEL * level, this.audioContext.currentTime, 0.01);
     }
 
     /** Starts normal operation, or changes the values of what is already playing. */
@@ -158,20 +152,39 @@ export class CoilSynth {
         const shaper = this.audioContext.createWaveShaper();
         shaper.curve = CoilSynth.makeDistortionCurve();
         shaper.oversample = '4x';
+        // Small speakers can not do anything with what is below, it would only use up their range
+        const lowCut = this.audioContext.createBiquadFilter();
+        lowCut.type = 'highpass';
+        lowCut.frequency.value = 70;
+        // Where the ear finds sounds hard
+        const bite = this.audioContext.createBiquadFilter();
+        bite.type = 'peaking';
+        bite.frequency.value = 3000;
+        bite.Q.value = .8;
+        bite.gain.value = 4;
         const master = this.audioContext.createGain();
-        master.gain.value = 0.35;
-        shaper.connect(master);
+        master.gain.value = MASTER_LEVEL;
+        shaper.connect(lowCut);
+        lowCut.connect(bite);
+        bite.connect(master);
         master.connect(this.audioContext.destination);
         this.noteBus = shaper;
     }
 
+    private getTone(midiNote: number): AudioBuffer {
+        if (!this.tones.has(midiNote)) {
+            this.tones.set(midiNote, makeSparkTone(this.audioContext, frequencyOf(midiNote)));
+        }
+        return this.tones.get(midiNote);
+    }
+
+    // Hard, but never clipping, however many notes are sounding
     private static makeDistortionCurve(): Float32Array {
-        const amount = 6;
-        const samples = 256;
+        const samples = 1025;
         const curve = new Float32Array(samples);
         for (let i = 0; i < samples; ++i) {
-            const x = (i * 2) / samples - 1;
-            curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+            const x = (i * 2) / (samples - 1) - 1;
+            curve[i] = Math.tanh(DRIVE * x) / Math.tanh(DRIVE);
         }
         return curve;
     }
