@@ -617,7 +617,12 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
             const strikes = this.props.music.getStrikes(now);
             const free = Math.max(0, Math.min(MAX_NEW_STREAMERS, ENOUGH_STREAMERS - this.streamers.length));
             const look = this.props.music.look;
-            for (const {lifeMs, pitch, strength} of strikes.slice(0, look.length > 0 ? free : 0)) {
+            // New notes and bursts are always shown, the rest only as far as there is room
+            const shown = [
+                ...strikes.filter((strike) => strike.first).slice(-MAX_NEW_STREAMERS),
+                ...strikes.filter((strike) => !strike.first).slice(0, free),
+            ];
+            for (const {lifeMs, pitch, strength} of look.length > 0 ? shown : []) {
                 // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
                 const length = (.24 + .84 * strength) * (1.1 - .35 * pitch) * look.length;
                 this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);

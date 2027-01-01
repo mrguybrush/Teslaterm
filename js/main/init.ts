@@ -27,11 +27,12 @@ function tick200() {
 
 function tick100() {
     ipcs.tick100();
-    tickVisualizer();
     getMixer()?.tick100();
 }
 
 function tick20() {
+    // Often, as a very short run would be over unnoticed otherwise
+    tickVisualizer();
     sid.update();
     midi.update();
 }
