@@ -11,9 +11,11 @@ import {
     NormalBlock,
     roundTime,
     ShowBlock,
+    ShowTempo,
 } from "../../../common/ShowTypes";
 import {ContextMenu} from "./ContextMenu";
 import {CurveLine} from "./CurveLine";
+import {GridStep} from "./GridMenu";
 import {changeBlock, closeGap, Gap, gapAt, moveBlocks, rippleMove, snap, trimStart} from "./ShowEditing";
 import {curveUnit, formatTime, songName} from "./ShowFormat";
 
@@ -22,6 +24,8 @@ export interface ShowTimelineProps {
     selectedIDs: string[];
     // Moving a block also moves everything to the right of it
     ripple: boolean;
+    gridStep: GridStep;
+    tempo: ShowTempo;
     // Pixels per second
     scale: number;
     maxOntime: number;
@@ -75,6 +79,8 @@ interface Drag {
 const MIN_LABEL_PX = 64;
 const LABEL_STEPS = [0.1, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800];
 const SNAP_PX = 8;
+// Lines closer together can neither be told apart nor hit
+const MIN_GRID_PX = 9;
 const DRAG_THRESHOLD_PX = 3;
 // As in .fx-show-line
 const LINE_MARGIN_PX = 7;
@@ -204,6 +210,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                     }}
                     onContextMenu={this.openMenu}
                 >
+                    {this.renderGrid(contentWidth)}
                     {this.state.menu?.gap && <i className={'fx-show-gap'} style={{
                         left: this.state.menu.gap.start * scale,
                         width: (this.state.menu.gap.end - this.state.menu.gap.start) * scale,
@@ -222,6 +229,44 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             </div>
             {this.renderMenu()}
         </div>;
+    }
+
+    /** Distance of the lines in seconds. Fewer are shown if there is no room for all of them. */
+    private get gridSeconds(): number | undefined {
+        const {gridStep, scale, tempo} = this.props;
+        if (gridStep === 0) {
+            return undefined;
+        }
+        const perBeat = 60 / tempo.bpm;
+        let beats = gridStep === 'bar' ? tempo.beatsPerBar : gridStep;
+        while (beats * perBeat * scale < MIN_GRID_PX) {
+            beats = beats < tempo.beatsPerBar && beats * 2 > tempo.beatsPerBar ? tempo.beatsPerBar : beats * 2;
+        }
+        return beats * perBeat;
+    }
+
+    private renderGrid(width: number) {
+        const step = this.gridSeconds;
+        if (!step) {
+            return undefined;
+        }
+        const {scale, tempo} = this.props;
+        const bar = tempo.beatsPerBar * 60 / tempo.bpm;
+        let lines = '';
+        let bars = '';
+        const end = (this.state.scrollLeft + this.state.width) / scale;
+        for (let i = Math.floor(this.state.scrollLeft / scale / step); i * step <= end; ++i) {
+            const part = `M${(i * step * scale).toFixed(2)} 0v999`;
+            if (Math.abs(i * step / bar - Math.round(i * step / bar)) < 1e-6) {
+                bars += part;
+            } else {
+                lines += part;
+            }
+        }
+        return <svg className={'fx-show-grid'} width={width} aria-hidden={true}>
+            <path d={lines}/>
+            <path className={'bar'} d={bars}/>
+        </svg>;
     }
 
     private renderBox() {
@@ -328,7 +373,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             maxBPS={maxBPS}
             select={() => this.props.select([block.id])}
             change={(changes, key) => this.props.change(changeBlock(this.props.blocks, block.id, changes), key)}
-            snapTime={(time) => roundTime(snap(time, [this.position], SNAP_PX / scale))}
+            snapTime={(time) => roundTime(snap(time, [this.position, this.toGrid(time)], SNAP_PX / scale))}
         />;
     }
 
@@ -422,9 +467,9 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         const tolerance = SNAP_PX / scale;
         let result: ShowBlock[];
         if (drag.part === 'start') {
-            result = trimStart(drag.blocks, drag.id, snap(block.start + delta, targets, tolerance));
+            result = trimStart(drag.blocks, drag.id, this.snapTime(block.start + delta, targets, free));
         } else if (drag.part === 'end') {
-            const end = snap(blockEnd(block) + delta, targets, tolerance);
+            const end = this.snapTime(blockEnd(block) + delta, targets, free);
             result = changeBlock(drag.blocks, drag.id, {duration: end - block.start});
         } else {
             // Either edge can snap, whichever is closer to something
@@ -435,9 +480,30 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             const endShift = snap(end, targets, tolerance) - end;
             const useEnd = startShift === 0 || (endShift !== 0 && Math.abs(endShift) < Math.abs(startShift));
             const move = this.props.ripple ? rippleMove : moveBlocks;
-            result = move(drag.blocks, drag.ids, delta + (useEnd ? endShift : startShift));
+            const atEdge = targets.some((target) =>
+                Math.abs(target - start) < tolerance || Math.abs(target - end) < tolerance);
+            const shift = atEdge || free ? (useEnd ? endShift : startShift) : this.toGrid(start) - start;
+            result = move(drag.blocks, drag.ids, delta + shift);
         }
         this.props.change(result, drag.key);
+    }
+
+    /** The closest line of the grid, or the time itself if it is off. */
+    private toGrid(time: number): number {
+        const step = this.gridSeconds;
+        return step ? Math.round(time / step) * step : time;
+    }
+
+    /** Edges of other blocks come first, everything else goes to the grid. */
+    private snapTime(time: number, targets: number[], free: boolean): number {
+        const tolerance = SNAP_PX / this.props.scale;
+        if (free) {
+            return time;
+        } else if (targets.some((target) => Math.abs(target - time) < tolerance)) {
+            return snap(time, targets, tolerance);
+        } else {
+            return this.toGrid(time);
+        }
     }
 
     private getSnapTargets(drag: Drag): number[] {
@@ -531,7 +597,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         const time = this.timeAt(ev.clientX);
         const edges: number[] = [0];
         this.props.blocks.forEach((block) => edges.push(block.start, blockEnd(block)));
-        return Math.max(0, ev.altKey ? time : snap(time, edges, SNAP_PX / this.props.scale));
+        return Math.max(0, this.snapTime(time, edges, ev.altKey));
     }
 
     private readonly onWheel = (ev: WheelEvent) => {

@@ -1,5 +1,6 @@
 import React from "react";
-import {Clipboard, Files, LayoutSplit, Trash} from "react-bootstrap-icons";
+import {Button} from "react-bootstrap";
+import {Clipboard, Files, LayoutSplit, MusicNoteList, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {baseValue, curveLimits, hasParameter, valueRange, withPoints} from "../../../common/ShowCurves";
 import {CurveParameter, ShowBlock} from "../../../common/ShowTypes";
@@ -18,6 +19,8 @@ export interface ShowInspectorProps {
     move: (start: number) => any;
     change: (changes: Partial<ShowBlock>) => any;
     split: () => any;
+    // Not set as long as the file is not loaded
+    editNotes?: () => any;
     copy: () => any;
     duplicate: () => any;
     remove: () => any;
@@ -74,6 +77,12 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                     value={block.offset}
                     onCommit={(offset) => change({offset})}
                 />}
+                {block.type === 'midi' && <Button
+                    size={'sm'}
+                    variant={'secondary'}
+                    disabled={!this.props.editNotes}
+                    onClick={this.props.editNotes}
+                ><MusicNoteList/> {tr('Edit notes')}</Button>}
                 <div className={'fx-show-group'}>
                     {this.button(tr('Split at the playhead (S)'), <LayoutSplit/>, split, !canSplit)}
                     {this.button(tr('Copy (Ctrl+C)'), <Clipboard/>, this.props.copy)}

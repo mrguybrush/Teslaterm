@@ -3,7 +3,7 @@ import * as fs from "fs";
 import {tr} from "../../common/i18n";
 import {DroppedFile, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
-import {MidiRecording, MidiSimplifyAlgorithm} from "../../common/MidiPlaylistTypes";
+import {MidiSimplifyAlgorithm} from "../../common/MidiPlaylistTypes";
 import {
     deleteMidiFile,
     deleteSavedPlaylist,
@@ -105,7 +105,13 @@ export class MidiPlaylistIPC {
         );
         processIPC.on(
             IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveRecording,
-            (recording) => this.saveRecording(recording),
+            (recording) => this.storeNewFile(recording.name, () => buildStandardMidiFile(
+                recording.events, recording.division, Math.round(60000000 / recording.bpm),
+            )),
+        );
+        processIPC.on(
+            IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveEdited,
+            ({bytes, name}) => this.storeNewFile(name, () => new Uint8Array(bytes)),
         );
         onSongEnded(() => this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.songEnded, undefined));
     }
@@ -208,16 +214,14 @@ export class MidiPlaylistIPC {
         this.sendLibrary();
     }
 
-    private saveRecording(recording: MidiRecording) {
+    private storeNewFile(name: string, getBytes: () => Uint8Array) {
         const resultChannel = IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved;
         try {
-            const microsecondsPerQuarter = Math.round(60000000 / recording.bpm);
-            const bytes = buildStandardMidiFile(recording.events, recording.division, microsecondsPerQuarter);
-            const filename = saveRecordedMidi(recording.name, bytes);
+            const filename = saveRecordedMidi(name, getBytes());
             this.processIPC.send(resultChannel, {filename});
             this.sendLibrary();
         } catch (e) {
-            console.error("Saving MIDI recording:", e);
+            console.error("Saving MIDI file:", e);
             this.processIPC.send(resultChannel, {error: String(e)});
         }
     }

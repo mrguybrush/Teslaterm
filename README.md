@@ -71,6 +71,11 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
   einer anderen Show. Ein Rechtsklick auf eine leere Stelle fügt sie mit **Hier einfügen** genau dort ein.
 - Ist **Alles rechts mitverschieben** (Pfeil neben Rückgängig, Taste R) an, rückt beim Verschieben eines Blocks alles
   rechts davon mit. Ein Rechtsklick auf eine Lücke bietet **Ripple Delete** an: Die Lücke schließt sich.
+- Das **Taktraster** (Gitter neben dem Pfeil) lässt Blöcke auf Takte und Schläge einrasten. Das Tempo stellst du dort
+  ein oder übernimmst es vom markierten MIDI-Block. Mit gedrückter Alt-Taste bewegst du alles frei.
+- **Noten bearbeiten** (Taste E) öffnet die Noten eines MIDI-Blocks: Doppelklick setzt oder löscht eine Note, Ziehen
+  verschiebt sie, Ziehen am Ende ändert die Länge. Auswahlkasten, Kopieren und Rückgängig gehen wie in der Timeline,
+  **Quantisieren** zieht Noten aufs Raster. Gespeichert wird eine Kopie, das Original bleibt erhalten.
 - **Gummiband** unter der Leistung wählt, welcher Wert als Linie in den Blöcken liegt. Ziehen an der Linie ändert den
   Wert, ein Doppelklick setzt einen Punkt, Ziehen am Punkt lässt den Wert über die Zeit steigen und fallen. Ein
   Doppelklick auf den Punkt oder Entf löscht ihn wieder.

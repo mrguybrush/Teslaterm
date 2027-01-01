@@ -66,6 +66,12 @@ export interface MidiRecording {
     events: RecordedMidiEvent[];
 }
 
+// A changed copy of a file, answered like a recording
+export interface EditedMidi {
+    name: string;
+    bytes: number[];
+}
+
 export interface MidiRecordingResult {
     // Can differ from the requested name, e.g. if that already exists
     filename?: string;

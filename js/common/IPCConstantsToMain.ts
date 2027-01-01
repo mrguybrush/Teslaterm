@@ -1,6 +1,7 @@
 import {Language} from "./i18n";
 import {EqPoint} from "./MidiEqualizer";
 import {
+    EditedMidi,
     MidiPlaylistEntry,
     MidiRecording,
     MidiSimplifyAlgorithm,
@@ -83,6 +84,7 @@ export const IPC_CONSTANTS_TO_MAIN = {
         requestPreviewFile: makeKey<string>('midi-playlist-request-preview-file'),
         requestSavedPlaylists: makeKey<undefined>('midi-playlist-request-saved'),
         resume: makeKey<undefined>('midi-playlist-resume'),
+        saveEdited: makeKey<EditedMidi>('midi-playlist-save-edited'),
         saveRecording: makeKey<MidiRecording>('midi-playlist-save-recording'),
         savePlaylistAs: makeKey<string>('midi-playlist-save-as'),
         seek: makeKey<number>('midi-playlist-seek'),

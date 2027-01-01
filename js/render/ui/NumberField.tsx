@@ -7,6 +7,8 @@ export interface NumberFieldProps {
     min: number;
     max: number;
     disabled: boolean;
+    // Otherwise only whole numbers
+    decimals?: number;
     onCommit: (value: number) => any;
 }
 
@@ -30,7 +32,7 @@ export class NumberField extends React.Component<NumberFieldProps, NumberFieldSt
     public render() {
         return <input
             type={'text'}
-            inputMode={'numeric'}
+            inputMode={this.props.decimals ? 'decimal' : 'numeric'}
             className={'fx-param-value'}
             aria-label={this.props.label}
             title={tr(
@@ -60,7 +62,10 @@ export class NumberField extends React.Component<NumberFieldProps, NumberFieldSt
     }
 
     private parseDraft(): number | undefined {
-        const parsed = Number.parseInt(this.state.draft, 10);
+        const factor = Math.pow(10, this.props.decimals ?? 0);
+        const parsed = this.props.decimals ?
+            Math.round(Number.parseFloat(this.state.draft?.replace(',', '.')) * factor) / factor :
+            Number.parseInt(this.state.draft, 10);
         return Number.isFinite(parsed) ? parsed : undefined;
     }
 

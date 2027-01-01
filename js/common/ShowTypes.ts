@@ -56,10 +56,17 @@ export interface ShowTrack {
     power: number;
 }
 
+/** Tempo of the show, which only matters for lining up blocks. */
+export interface ShowTempo {
+    bpm: number;
+    beatsPerBar: number;
+}
+
 export interface Show {
     version: 1;
     id: string;
     name: string;
+    tempo?: ShowTempo;
     // One for each coil. For now the editor only creates and shows the first one.
     tracks: ShowTrack[];
 }
@@ -82,6 +89,9 @@ export interface ShowStartRequest {
 export const MAX_BURST_MS = 1000;
 export const MAX_POWER = 2;
 export const MIN_BPS = 20;
+export const DEFAULT_TEMPO: ShowTempo = {beatsPerBar: 4, bpm: 120};
+export const MIN_BPM = 20;
+export const MAX_BPM = 400;
 export const MIN_BLOCK_SECONDS = 0.1;
 
 // Times are kept in whole milliseconds, so that blocks next to each other really touch
@@ -186,6 +196,10 @@ export function readShow(raw: any, id: string): Show {
     return {
         id,
         name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name : id,
+        ...(raw?.tempo ? {tempo: {
+            beatsPerBar: numberIn(raw.tempo.beatsPerBar, 1, 32, DEFAULT_TEMPO.beatsPerBar),
+            bpm: numberIn(raw.tempo.bpm, MIN_BPM, MAX_BPM, DEFAULT_TEMPO.bpm),
+        }} : {}),
         tracks: tracks.length > 0 ? tracks : [{blocks: [], id: newID(), power: 1}],
         version: 1,
     };

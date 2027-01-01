@@ -9,6 +9,16 @@ export interface SongNote {
     start: number;
     end: number;
     note: number;
+    channel: number;
+    // 1 to 127
+    velocity: number;
+}
+
+/** A beat is always a quarter note. */
+export interface TempoChange {
+    // In seconds
+    time: number;
+    secondsPerBeat: number;
 }
 
 /** A MIDI file with all its tracks in one list, ordered by time. */
@@ -16,6 +26,9 @@ export interface MidiSong {
     duration: number;
     events: SongEvent[];
     notes: SongNote[];
+    // Ordered by time. Without any the tempo is 120 BPM.
+    tempos: TempoChange[];
+    beatsPerBar: number;
 }
 
 interface RawEvent {
@@ -24,6 +37,7 @@ interface RawEvent {
     data?: number[];
     // Microseconds per quarter note
     tempo?: number;
+    beatsPerBar?: number;
 }
 
 const DEFAULT_TEMPO = 500000;
@@ -88,6 +102,10 @@ function readTrack(reader: Reader, events: RawEvent[]): number {
             const length = reader.varInt();
             if (type === 0x51 && length === 3) {
                 events.push({order: events.length, tempo: reader.uint(3), tick});
+            } else if (type === 0x58 && length === 4) {
+                const beatsPerBar = reader.byte() * 4 / Math.pow(2, reader.byte());
+                events.push({beatsPerBar, order: events.length, tick});
+                reader.position += 2;
             } else {
                 reader.position += length;
             }
@@ -111,11 +129,11 @@ function readTrack(reader: Reader, events: RawEvent[]): number {
     return tick;
 }
 
-function isNoteOn(data: number[]) {
+export function isNoteOn(data: number[]) {
     return data[0] >> 4 === 0x9 && data[2] > 0;
 }
 
-function isNoteOff(data: number[]) {
+export function isNoteOff(data: number[]) {
     return data[0] >> 4 === 0x8 || (data[0] >> 4 === 0x9 && data[2] === 0);
 }
 
@@ -137,7 +155,7 @@ function collectNotes(events: SongEvent[], duration: number): SongNote[] {
             }
         }
         if (isNoteOn(data)) {
-            const note = {end: duration, note: data[1], start: time};
+            const note = {channel: data[0] & 0xf, end: duration, note: data[1], start: time, velocity: data[2]};
             sounding.set(key, note);
             notes.push(note);
         }
@@ -180,17 +198,21 @@ export function parseMidiSong(bytes: Uint8Array): MidiSong {
     let tick = 0;
     let time = 0;
     const events: SongEvent[] = [];
+    const tempos: TempoChange[] = [];
     for (const event of raw) {
         time += (event.tick - tick) * secondsPerTick;
         tick = event.tick;
         if (event.data) {
             events.push({data: event.data, time});
-        } else if (!fixedRate) {
+        } else if (event.tempo && !fixedRate) {
             secondsPerTick = event.tempo / 1e6 / (division || 480);
+            tempos.push({secondsPerBeat: event.tempo / 1e6, time});
         }
     }
     const duration = time + (Math.max(lastTick, tick) - tick) * secondsPerTick;
-    return {duration, events, notes: collectNotes(events, duration)};
+    // Songs that change it in between are rare
+    const beatsPerBar = raw.find((event) => event.beatsPerBar > 0)?.beatsPerBar ?? 4;
+    return {beatsPerBar, duration, events, notes: collectNotes(events, duration), tempos};
 }
 
 /** The messages that set up the instruments as they are at the given time: programs, controllers and pitch bends. */

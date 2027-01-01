@@ -27,13 +27,16 @@ import {CoilID} from "../../../common/constants";
 import {tr} from "../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil, IPC_CONSTANTS_TO_RENDERER, ISliderState} from "../../../common/IPCConstantsToRenderer";
+import {TempoMap} from "../../../common/MidiEditing";
 import {MidiLibraryEntry} from "../../../common/MidiPlaylistTypes";
 import {MidiSong, parseMidiSong} from "../../../common/MidiSong";
 import {ShowPlayer} from "../../../common/ShowPlayer";
 import {
     blockEnd,
     CurveParameter,
+    DEFAULT_TEMPO,
     MAX_POWER,
+    MidiBlock,
     newID,
     roundTime,
     Show,
@@ -41,6 +44,7 @@ import {
     showLength,
     ShowPlaybackState,
     ShowPlayerState,
+    ShowTempo,
     ShowTrack,
 } from "../../../common/ShowTypes";
 import {CoilSynth} from "../../audio/CoilSynth";
@@ -51,7 +55,9 @@ import {Remembered} from "../../ui/Remembered";
 import {PianoMidiRecorder} from "../PianoMidiRecorder";
 import {NoteCapture} from "../PianoPanel";
 import {SimpleSlider} from "../sliders/SimpleSlider";
+import {GRID_STEPS, GridMenu} from "./GridMenu";
 import {MidiPicker} from "./MidiPicker";
+import {forgetDraft, NoteEditor} from "./NoteEditor";
 import {RecordBar, RecordSettings} from "./RecordBar";
 import {
     canSplit,
@@ -77,7 +83,8 @@ export interface ShowPanelProps {
     setCapture: (capture: NoteCapture | undefined) => void;
 }
 
-type Dialog = { type: 'rename', name: string } | { type: 'delete' } | { type: 'midi' };
+type Dialog = { type: 'rename', name: string } | { type: 'delete' } | { type: 'midi' } |
+    { type: 'notes', blockID: string, error?: string, saving?: boolean };
 
 interface ShowPanelState {
     // Not known until the main process has sent them
@@ -111,6 +118,7 @@ let lastRecordSettings: RecordSettings = {bpm: 120, metronome: true};
 let clipboard: ShowBlock[] = [];
 // Whether moving a block also moves everything to the right of it
 const ripple = new Remembered('flux-show-ripple', (stored) => stored === true);
+const gridStep = new Remembered('flux-show-grid', (stored) => GRID_STEPS.find((step) => step === stored) ?? 0);
 const histories = new Map<string, ShowHistory>();
 
 const SAVE_DELAY_MS = 400;
@@ -139,6 +147,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     private insertWhenLoaded?: string;
     private recorder?: PianoMidiRecorder;
     private waitingForRecording = false;
+    // The file that is being stored at the moment
+    private edited?: { blockID: string, showID: string, bytes: Uint8Array };
     private readonly clicks = new CoilSynth();
 
     constructor(props: ShowPanelProps) {
@@ -174,7 +184,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             getToRenderIPCPerCoil(this.props.coil).sliders.syncSettings, (sliders) => this.setState({sliders}),
         );
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved, ({error, filename}) => {
-            if (this.waitingForRecording) {
+            if (this.edited) {
+                this.onEditedSaved(filename, error);
+            } else if (this.waitingForRecording) {
                 this.waitingForRecording = false;
                 if (filename) {
                     this.setState({recordMessage: tr('Inserted as "{name}"', {name: songName(filename)})});
@@ -259,6 +271,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         blocks={this.blocks}
                         selectedIDs={this.state.selectedIDs}
                         ripple={ripple.value}
+                        gridStep={gridStep.value}
+                        tempo={show.tempo ?? DEFAULT_TEMPO}
                         scale={this.state.scale}
                         maxOntime={this.maxOntime}
                         maxBPS={this.maxBPS}
@@ -403,6 +417,16 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     aria-pressed={ripple.value}
                     onClick={() => this.toggleRipple()}
                 ><ArrowBarRight/></button>
+                <GridMenu
+                    step={gridStep.value}
+                    tempo={show.tempo ?? DEFAULT_TEMPO}
+                    songTempo={this.selectedTempo}
+                    setStep={(step) => {
+                        gridStep.set(step);
+                        this.forceUpdate();
+                    }}
+                    setTempo={(tempo) => this.commit({...show, tempo}, 'tempo')}
+                />
             </div>
             <Form.Check
                 type={'switch'}
@@ -519,6 +543,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 changeBlock(this.blocks, block.id, changes), block.id + Object.keys(changes).join(),
             )}
             split={() => this.split()}
+            editNotes={block.type === 'midi' && this.songs.has(block.filename) ? () => this.editNotes() : undefined}
             copy={() => this.copy()}
             duplicate={() => this.duplicate()}
             remove={() => this.remove()}
@@ -533,6 +558,20 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             return <MidiPicker
                 library={this.state.library ?? []}
                 pick={({filename}) => this.addMidiBlock(filename)}
+                close={close}
+            />;
+        } else if (dialog?.type === 'notes') {
+            const block = this.blocks.find(({id}) => id === dialog.blockID);
+            const song = block?.type === 'midi' && this.songs.get(block.filename);
+            return block?.type === 'midi' && song && <NoteEditor
+                // Undoing could give the block another file
+                key={block.filename}
+                block={block}
+                song={song}
+                maxOntime={this.maxOntime}
+                saving={dialog.saving}
+                error={dialog.error}
+                save={(bytes) => this.saveNotes(block, bytes)}
                 close={close}
             />;
         } else if (dialog?.type === 'rename') {
@@ -735,6 +774,55 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             this.insertWhenLoaded = undefined;
             this.setState({unreadable: filename});
         }
+    }
+
+    private get selectedTempo(): ShowTempo | undefined {
+        const block = this.selected;
+        const song = block?.type === 'midi' && this.songs.get(block.filename);
+        return song ? {beatsPerBar: song.beatsPerBar, bpm: new TempoMap(song.tempos).bpm} : undefined;
+    }
+
+    private editNotes() {
+        // Both would be heard at once
+        if (!this.coilPlays) {
+            this.preview?.pause();
+        }
+        this.setState({dialog: {blockID: this.selected.id, type: 'notes'}});
+    }
+
+    /** The result is a new file, as others could be using the old one. */
+    private saveNotes(block: MidiBlock, bytes: Uint8Array) {
+        const base = songName(block.filename).replace(/ \((edited|bearbeitet)\)(_\d+)?$/, '');
+        this.edited = {blockID: block.id, bytes, showID: this.show.id};
+        this.setState({dialog: {blockID: block.id, saving: true, type: 'notes'}});
+        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveEdited, {
+            bytes: [...bytes], name: tr('{name} (edited)', {name: base}),
+        });
+    }
+
+    private onEditedSaved(filename: string | undefined, error: string | undefined) {
+        const {blockID, bytes, showID} = this.edited;
+        this.edited = undefined;
+        const block = this.blocks.find(({id}) => id === blockID);
+        if (showID !== this.show?.id || block?.type !== 'midi') {
+            return;
+        }
+        if (!filename) {
+            this.setState({dialog: {blockID, error, type: 'notes'}});
+            return;
+        }
+        const song = parseMidiSong(bytes);
+        this.songs.set(filename, song);
+        this.requestedSongs.add(filename);
+        const fileDuration = Math.max(block.fileDuration, roundTime(song.duration));
+        const changes: Partial<MidiBlock> = {fileDuration, filename};
+        // Notes added at the end are to be heard, unless the block ended earlier on purpose
+        if (block.offset + block.duration >= block.fileDuration - 0.002) {
+            changes.duration = roundTime(fileDuration - block.offset);
+        }
+        this.changeBlocks(changeBlock(this.blocks, blockID, changes));
+        forgetDraft();
+        this.setState({dialog: undefined});
     }
 
     private split() {
@@ -987,6 +1075,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     'home': () => this.seek(0),
                     'r': () => this.toggleRipple(),
                     's': () => this.split(),
+                    // tslint:disable-next-line:object-literal-sort-keys
+                    'e': () => this.selectedTempo && this.editNotes(),
                 }[key];
             }
         })();

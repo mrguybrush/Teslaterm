@@ -90,6 +90,30 @@
 .fx-show-ripple { margin-left: 4px; }
 .fx-show-ripple[aria-pressed=true], .fx-show-ripple[aria-pressed=true]:hover { background: var(--copper-fill); color: var(--on-copper); }
 
+/* --- Beat grid and note editor --- */
+/* Otherwise dragging and double-clicking would also mark text, which is then copied instead of the blocks */
+.fx-show, .fx-notes-dialog { user-select: none; }
+.fx-show-grid { position: absolute; top: 0; left: 0; height: 100%; pointer-events: none; }
+.fx-show-grid path { stroke: var(--line); shape-rendering: crispEdges; }
+.fx-show-grid .bar { stroke: var(--ink-3); }
+.fx-show-grid-menu label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 6px 8px; white-space: nowrap; }
+.fx-show-grid-menu .form-select { width: auto; margin: 0; }
+.fx-show-grid-menu .fx-param-value { width: 64px; font-size: 16px; }
+.fx-show-grid-menu .btn { width: 100%; margin: 0; }
+.fx-notes-dialog { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32px); margin: 16px; }
+.fx-notes-dialog .modal-content { height: 100%; }
+.fx-notes-dialog .modal-header { padding: 11px 18px; }
+.fx-notes-dialog .modal-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 11px 16px; container: dock / inline-size; }
+.fx-notes-dialog .modal-footer { padding: 9px 16px; }
+.fx-notes-dialog .modal-footer p { flex: 1 1 0; margin: 0; color: var(--ink-2); }
+.fx-notes-dialog .modal-footer p.error { color: var(--danger); }
+.fx-notes-dialog .fx-show-time-field .form-select { width: auto; }
+.fx-notes-zoom { margin-left: auto; }
+.fx-notes-scroll { flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
+.fx-notes-content { position: relative; }
+.fx-notes-content canvas { position: sticky; top: 0; left: 0; display: block; touch-action: none; }
+.fx-notes-content canvas:focus-visible { outline-offset: -2px; }
+
 /* --- The line of one value in each block, with points to drag --- */
 .fx-show-line { position: absolute; inset: 7px 0; pointer-events: none; }
 .fx-show-line svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
