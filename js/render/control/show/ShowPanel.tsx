@@ -7,6 +7,7 @@ import {
     ArrowsAngleExpand,
     BoxArrowInDown,
     BoxArrowUp,
+    Clipboard,
     Files,
     LightningCharge,
     MusicNoteBeamed,
@@ -58,6 +59,7 @@ import {
     duplicateBlocks,
     insertBlock,
     moveBlocks,
+    pasteBlocks,
     rippleMove,
     ShowHistory,
     splitBlock,
@@ -105,6 +107,8 @@ interface ShowPanelState {
 let lastShowID: string | undefined;
 let lastLine: CurveParameter | undefined = 'ontime';
 let lastRecordSettings: RecordSettings = {bpm: 120, metronome: true};
+// Copied blocks, which can also be pasted into another show
+let clipboard: ShowBlock[] = [];
 // Whether moving a block also moves everything to the right of it
 const ripple = new Remembered('flux-show-ripple', (stored) => stored === true);
 const histories = new Map<string, ShowHistory>();
@@ -265,6 +269,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         select={(selectedIDs) => this.setState({selectedIDs})}
                         seek={(time) => this.seek(roundTime(time))}
                         change={(blocks, key) => this.changeBlocks(blocks, key, Infinity)}
+                        paste={clipboard.length > 0 ? (time) => this.paste(time) : undefined}
                         zoom={(factor) => this.zoom(factor)}
                     />
                 </div>
@@ -485,6 +490,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     <b>{tr('{count} blocks selected', {count})}</b>
                     <span className={'fx-show-note'}>{tr('Drag one of them to move them together.')}</span>
                     <div className={'fx-show-group'}>
+                        {this.button(tr('Copy (Ctrl+C)'), <Clipboard/>, () => this.copy())}
                         {this.button(tr('Duplicate (Ctrl+D)'), <Files/>, () => this.duplicate())}
                         {this.button(tr('Delete blocks (Del)'), <Trash/>, () => this.remove())}
                     </div>
@@ -513,6 +519,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 changeBlock(this.blocks, block.id, changes), block.id + Object.keys(changes).join(),
             )}
             split={() => this.split()}
+            copy={() => this.copy()}
             duplicate={() => this.duplicate()}
             remove={() => this.remove()}
         />;
@@ -747,6 +754,26 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         }
     }
 
+    private copy() {
+        clipboard = this.selection;
+        // Pasting is possible now
+        this.forceUpdate();
+    }
+
+    // As with new blocks the playhead moves behind them, so pasting repeatedly puts them one after the other
+    private paste(time: number) {
+        if (clipboard.length === 0) {
+            return;
+        }
+        const added = clipboard.map((block) => ({...block, id: newID()}));
+        const blocks = pasteBlocks(this.blocks, added, time);
+        this.changeBlocks(blocks);
+        this.setState({selectedIDs: added.map(({id}) => id)});
+        if (this.state.playback === 'stopped') {
+            this.setState({cursor: blockEnd(blocks.find(({id}) => id === added[added.length - 1].id))});
+        }
+    }
+
     private remove() {
         const selection = this.selection;
         if (selection.length > 0) {
@@ -940,7 +967,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             if (control) {
                 return {
                     a: () => this.setState({selectedIDs: this.blocks.map(({id}) => id)}),
+                    // Marked text is copied as usual
+                    c: this.selection.length > 0 && !getSelection().toString() && (() => this.copy()),
                     d: () => this.duplicate(),
+                    v: () => this.paste(this.position),
+                    x: this.selection.length > 0 && !getSelection().toString() && (() => {
+                        this.copy();
+                        this.remove();
+                    }),
                     y: () => this.redo(),
                     z: () => ev.shiftKey ? this.redo() : this.undo(),
                 }[key];

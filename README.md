@@ -67,6 +67,8 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
 - Mehrere Blöcke markierst du in der Show mit einem **Auswahlkasten** ab einer leeren Stelle der Spur, mit gedrückter
   Umschalttaste auch ab einem Block. Strg+Klick nimmt einzelne dazu oder heraus, Strg+A markiert alle, Esc hebt die
   Auswahl auf. Ziehen, Duplizieren und Löschen gelten dann für alle markierten.
+- **Strg+C** kopiert die markierten Blöcke, **Strg+X** schneidet sie aus, **Strg+V** fügt sie am Abspielkopf ein, auch in
+  einer anderen Show. Ein Rechtsklick auf eine leere Stelle fügt sie mit **Hier einfügen** genau dort ein.
 - Ist **Alles rechts mitverschieben** (Pfeil neben Rückgängig, Taste R) an, rückt beim Verschieben eines Blocks alles
   rechts davon mit. Ein Rechtsklick auf eine Lücke bietet **Ripple Delete** an: Die Lücke schließt sich.
 - **Gummiband** unter der Leistung wählt, welcher Wert als Linie in den Blöcken liegt. Ziehen an der Linie ändert den

@@ -1,5 +1,5 @@
 import React from "react";
-import {ArrowBarLeft} from "react-bootstrap-icons";
+import {ArrowBarLeft, ClipboardPlus} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
 import {hasParameter, valueRange, valueToShare, visibleCurve} from "../../../common/ShowCurves";
@@ -36,6 +36,8 @@ export interface ShowTimelineProps {
     seek: (time: number) => any;
     // All changes with the same key belong to one drag
     change: (blocks: ShowBlock[], key: string) => any;
+    // Not set while there is nothing to paste
+    paste?: (time: number) => any;
     // Keeps the given time at the same place on screen
     zoom: (factor: number) => any;
 }
@@ -45,7 +47,7 @@ interface ShowTimelineState {
     width: number;
     // Drawn with the mouse to select all blocks it touches
     box?: Box;
-    menu?: { x: number, y: number, gap?: Gap };
+    menu?: { x: number, y: number, time: number, gap?: Gap };
 }
 
 // Relative to the track, the first corner is where the drag started
@@ -234,6 +236,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
 
     private renderMenu() {
         const {menu} = this.state;
+        const {paste} = this.props;
         return menu && <ContextMenu
             // Another click with the right button opens it somewhere else
             key={`${menu.x} ${menu.y}`}
@@ -251,6 +254,15 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             >
                 <ArrowBarLeft/> {tr('Ripple Delete')}
                 {menu.gap && <small>{formatTime(menu.gap.end - menu.gap.start, 1)}</small>}
+            </button>
+            <button
+                type={'button'}
+                className={'dropdown-item'}
+                disabled={!paste}
+                title={paste ? undefined : tr('Select blocks and copy them with Ctrl+C first')}
+                onClick={() => paste(menu.time)}
+            >
+                <ClipboardPlus/> {tr('Paste here')} <small>{formatTime(menu.time, 1)}</small>
             </button>
         </ContextMenu>;
     }
@@ -505,17 +517,21 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         if (ev.target === ev.currentTarget) {
             ev.preventDefault();
             const gap = gapAt(this.props.blocks, this.timeAt(ev.clientX));
-            this.setState({menu: {gap, x: ev.clientX, y: ev.clientY}});
+            this.setState({menu: {gap, time: this.snappedTimeAt(ev), x: ev.clientX, y: ev.clientY}});
         }
     }
 
     private readonly closeMenu = () => this.setState({menu: undefined});
 
     private seekTo(ev: React.PointerEvent) {
+        this.props.seek(this.snappedTimeAt(ev));
+    }
+
+    private snappedTimeAt(ev: React.MouseEvent) {
         const time = this.timeAt(ev.clientX);
         const edges: number[] = [0];
         this.props.blocks.forEach((block) => edges.push(block.start, blockEnd(block)));
-        this.props.seek(Math.max(0, ev.altKey ? time : snap(time, edges, SNAP_PX / this.props.scale)));
+        return Math.max(0, ev.altKey ? time : snap(time, edges, SNAP_PX / this.props.scale));
     }
 
     private readonly onWheel = (ev: WheelEvent) => {

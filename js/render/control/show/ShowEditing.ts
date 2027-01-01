@@ -23,11 +23,7 @@ export function insertBlock(others: ShowBlock[], block: ShowBlock, wantedStart: 
 
 /** As insertBlock, but the blocks of the group keep their distances. Others can end up in the gaps between them. */
 function insertBlocks(others: ShowBlock[], group: ShowBlock[], wantedStart: number): ShowBlock[] {
-    let start = roundTime(Math.max(0, wantedStart));
-    const hit = others.find((other) => other.start < start && start < blockEnd(other));
-    if (hit) {
-        start = start < hit.start + hit.duration / 2 ? hit.start : blockEnd(hit);
-    }
+    const start = findStart(others, wantedStart);
     const placed = shiftBlocks(group, start - group[0].start);
     let end = 0;
     const moved = others.map((other) => {
@@ -42,6 +38,26 @@ function insertBlocks(others: ShowBlock[], group: ShowBlock[], wantedStart: numb
         return result;
     });
     return [...placed, ...moved].sort((a, b) => a.start - b.start);
+}
+
+function findStart(blocks: ShowBlock[], wantedStart: number): number {
+    const start = roundTime(Math.max(0, wantedStart));
+    const hit = blocks.find((block) => block.start < start && start < blockEnd(block));
+    if (!hit) {
+        return start;
+    }
+    return start < hit.start + hit.duration / 2 ? hit.start : blockEnd(hit);
+}
+
+/** Adds several blocks with their distances. Everything behind moves behind the last one of them. */
+export function pasteBlocks(blocks: ShowBlock[], added: ShowBlock[], wantedStart: number): ShowBlock[] {
+    const pasteStart = findStart(blocks, wantedStart);
+    return [
+        ...blocks.filter(({start}) => start < pasteStart),
+        ...makeRoom([
+            ...shiftBlocks(added, pasteStart - added[0].start), ...blocks.filter(({start}) => start >= pasteStart),
+        ]),
+    ];
 }
 
 function shiftBlocks(blocks: ShowBlock[], shift: number): ShowBlock[] {
@@ -64,11 +80,7 @@ export function rippleMove(blocks: ShowBlock[], ids: string[], shift: number): S
 
 /** Puts copies of the blocks behind the last one of them. */
 export function duplicateBlocks(blocks: ShowBlock[], copies: ShowBlock[]): ShowBlock[] {
-    const end = blockEnd(copies[copies.length - 1]);
-    return [
-        ...blocks.filter(({start}) => start < end),
-        ...makeRoom([...shiftBlocks(copies, end - copies[0].start), ...blocks.filter(({start}) => start >= end)]),
-    ];
+    return pasteBlocks(blocks, copies, blockEnd(copies[copies.length - 1]));
 }
 
 export interface Gap {

@@ -1,5 +1,5 @@
 import React from "react";
-import {Files, LayoutSplit, Trash} from "react-bootstrap-icons";
+import {Clipboard, Files, LayoutSplit, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {baseValue, curveLimits, hasParameter, valueRange, withPoints} from "../../../common/ShowCurves";
 import {CurveParameter, ShowBlock} from "../../../common/ShowTypes";
@@ -18,6 +18,7 @@ export interface ShowInspectorProps {
     move: (start: number) => any;
     change: (changes: Partial<ShowBlock>) => any;
     split: () => any;
+    copy: () => any;
     duplicate: () => any;
     remove: () => any;
 }
@@ -75,6 +76,7 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                 />}
                 <div className={'fx-show-group'}>
                     {this.button(tr('Split at the playhead (S)'), <LayoutSplit/>, split, !canSplit)}
+                    {this.button(tr('Copy (Ctrl+C)'), <Clipboard/>, this.props.copy)}
                     {this.button(tr('Duplicate (Ctrl+D)'), <Files/>, duplicate)}
                     {this.button(tr('Delete block (Del)'), <Trash/>, remove, false, ' danger')}
                 </div>
