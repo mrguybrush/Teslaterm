@@ -14,6 +14,7 @@ import {Show, ShowPlayerState} from "./ShowTypes";
 import {SingleConnectionOptions} from "./SingleConnectionOptions";
 import {TTConfig} from "./TTConfig";
 import {SyncedUIConfig} from "./UIConfig";
+import {VisualizerEvent} from "./VisualizerTypes";
 
 // The type parameter is purely a compile-time safeguard to make sure both sides agree on what data should be sent over
 // this channel
@@ -60,7 +61,11 @@ export const IPC_CONSTANTS_TO_RENDERER = {
         savedPlaylists: makeKey<string[]>('midi-playlist-saved-list'),
         songEnded: makeKey<undefined>('midi-playlist-song-ended'),
     },
+    // Only sent to the window of the visualization
+    visualizerEvent: makeKey<VisualizerEvent>('visualizer-event'),
     show: {
+        // Already stored, and to be opened
+        imported: makeKey<Show>('show-imported'),
         playerState: makeKey<ShowPlayerState>('show-player-state'),
         shows: makeKey<Show[]>('show-list'),
     },

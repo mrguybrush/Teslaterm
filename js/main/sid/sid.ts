@@ -5,6 +5,7 @@ import {forEachCoil, forEachCoilAsync, getConnectedCoils, getMixer, getUD3Connec
 import {ipcs} from "../ipc/IPCProvider";
 import {checkAllTransientDisabled, isSID, media_state} from "../media/media_player";
 import * as microtime from "../microtime";
+import {visualizeSID} from "../Visualizer";
 import {getActiveSIDConnection} from "./ISidConnection";
 import {AbsoluteSIDFrame, ISidSource, SidFrame} from "./sid_api";
 import {DumpSidSource} from "./sid_dump";
@@ -44,6 +45,7 @@ export function queueSIDFrame(frame: SidFrame) {
 
 export async function flushAllSID() {
     queuedFutureFrames = [];
+    visualizeSID(undefined);
     nextFrameTime = microtime.now() + 50e3;
     await forEachCoilAsync(async (coil) => {
         await getActiveSIDConnection(coil)?.flush();
@@ -89,8 +91,12 @@ async function updateAsync() {
             ...getConnectedCoils().map((id) => getUD3Connection(id).setSynth(SynthType.SID, true)),
         ]);
         const now = microtime.now();
+        let playing: AbsoluteSIDFrame | undefined;
         while (queuedFutureFrames.length > 0 && queuedFutureFrames[0].time < now) {
-            queuedFutureFrames.shift();
+            playing = queuedFutureFrames.shift();
+        }
+        if (playing) {
+            visualizeSID(playing.data);
         }
     }
     if (current_sid_source && media_state.state === PlayerActivity.playing && isSID(media_state.type)) {

@@ -7,6 +7,8 @@ export class ShowPreviewOutput implements ShowOutput {
     private readonly synth = new CoilSynth();
     private readonly getMaxOntime: () => number;
     private block?: ShowBlock;
+    // Velocity of each sounding note, from 0 to 1
+    private readonly notes = new Map<string, number>();
 
     constructor(getMaxOntime: () => number) {
         this.getMaxOntime = getMaxOntime;
@@ -28,16 +30,18 @@ export class ShowPreviewOutput implements ShowOutput {
     }
 
     public update(block: ShowBlock) {
-        // For MIDI the changes apply to the next notes
         this.start(block);
+        this.notes.forEach((velocity, key) => this.synth.setNoteLevel(key, this.getLevel() * velocity));
     }
 
     public midi([status, note, velocity]: number[]) {
         const kind = status >> 4;
         const key = `${status & 0xf}-${note}`;
         if (kind === 0x9 && velocity > 0) {
+            this.notes.set(key, velocity / 127);
             this.synth.noteOn(key, note, this.getLevel() * velocity / 127);
         } else if (kind === 0x8 || kind === 0x9) {
+            this.notes.delete(key);
             this.synth.noteOff(key);
         }
     }
@@ -45,6 +49,7 @@ export class ShowPreviewOutput implements ShowOutput {
     public tick() {}
 
     public stop() {
+        this.notes.clear();
         this.synth.stopAll();
     }
 

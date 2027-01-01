@@ -1,8 +1,11 @@
 import React from "react";
+import {MusicVoices} from "../visualizer/MusicVoices";
 
 export interface CoilPortraitProps {
     // Longer and more frequent streamers, used while a connection is being made
     excited: boolean;
+    // If set the sparks follow it instead of appearing at random, and the coil leaves more room for them
+    music?: MusicVoices;
 }
 
 interface Point {
@@ -25,6 +28,9 @@ interface Geometry {
 }
 
 const FRAME_MS = 1000 / 24;
+// Music needs to be followed more closely than a decoration
+const MUSIC_FRAME_MS = 1000 / 50;
+const MAX_STREAMERS = 30;
 const TAU = Math.PI * 2;
 
 // All sizes are shares of `unit`; heights are measured up from the base plate.
@@ -57,6 +63,11 @@ const HOLDER_INNER_R = .5 * TOROID_R;
 function measure(width: number, height: number): Geometry {
     const unit = Math.min(height, width * 1.45);
     return {cx: width / 2, floor: height * .5 + unit * .33, unit};
+}
+
+function measureForMusic(width: number, height: number): Geometry {
+    const unit = Math.min(height * .8, width * 1.05);
+    return {cx: width / 2, floor: height * .5 + unit * .48, unit};
 }
 
 /** How round a horizontal circle looks. The camera is slightly above the coil, so this shrinks with height. */
@@ -286,11 +297,11 @@ function breakout(g: Geometry): [Point, Point] {
     return [foot, {x: foot.x + g.unit * .074, y: foot.y - g.unit * .05}];
 }
 
-function growStreamer(start: Point, angle: number, length: number, paths: Point[][], depth = 0) {
+function growStreamer(start: Point, angle: number, length: number, scale: number, paths: Point[][], depth = 0) {
     const path = [start];
     let {x, y} = start;
     let heading = angle;
-    const step = 5 + Math.random() * 3;
+    const step = (5 + Math.random() * 3) * scale;
     for (let travelled = 0; travelled < length; travelled += step) {
         heading += (Math.random() - .5) * 1.15;
         // Pulled back towards its general direction, so it wanders without curling up
@@ -301,19 +312,20 @@ function growStreamer(start: Point, angle: number, length: number, paths: Point[
         if (depth < 3 && Math.random() < .07) {
             const side = Math.random() < .5 ? -1 : 1;
             growStreamer(
-                {x, y}, heading + side * (.35 + Math.random() * .6), (length - travelled) * .6, paths, depth + 1,
+                {x, y}, heading + side * (.35 + Math.random() * .6), (length - travelled) * .6, scale, paths,
+                depth + 1,
             );
         }
     }
     paths.push(path);
 }
 
-function drawStreamer(ctx: CanvasRenderingContext2D, streamer: Streamer, alpha: number) {
+function drawStreamer(ctx: CanvasRenderingContext2D, streamer: Streamer, scale: number, alpha: number) {
     // Wide and faint to narrow and bright. Cheaper than a blur, and looks the same on a dark ground.
     for (const [width, color, strength] of [
         [11, '146, 124, 255', .07], [4.5, '168, 150, 255', .2], [1.4, '240, 236, 255', .95],
     ] as Array<[number, string, number]>) {
-        ctx.lineWidth = width;
+        ctx.lineWidth = width * scale;
         ctx.strokeStyle = `rgba(${color}, ${strength * alpha})`;
         ctx.beginPath();
         for (const path of streamer.paths) {
@@ -340,12 +352,12 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
     public componentDidMount() {
         this.observer = new ResizeObserver(() => this.resize());
         this.observer.observe(this.canvasRef.current);
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (!this.props.music && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             return;
         }
         const tick = (now: number) => {
             this.frame = requestAnimationFrame(tick);
-            if (now - this.lastFrame >= FRAME_MS && this.geometry) {
+            if (now - this.lastFrame >= (this.props.music ? MUSIC_FRAME_MS : FRAME_MS) - 2 && this.geometry) {
                 this.lastFrame = now;
                 this.advance(now);
                 this.draw(now);
@@ -377,27 +389,44 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
             target.height = height * scale;
             target.getContext('2d').scale(scale, scale);
         }
-        this.geometry = measure(width, height);
+        this.geometry = this.props.music ? measureForMusic(width, height) : measure(width, height);
         drawCoil(this.coil.getContext('2d'), this.geometry);
         // One settled discharge to start with; with reduced motion it is also the only one
         this.streamers = [];
-        this.strike(performance.now(), 900);
-        this.strike(performance.now(), 900);
+        if (!this.props.music) {
+            this.strike(performance.now(), 900);
+            this.strike(performance.now(), 900);
+        }
         this.draw(performance.now());
     }
 
-    private strike(now: number, lifeMs: number) {
+    // Fine on a small picture, and not thinner than a hair on a projector
+    private get lineScale() {
+        return Math.max(1, this.geometry.unit / 620);
+    }
+
+    // The length is a share of the coil's size, the direction goes from 0 (right) to 1 (upper left)
+    private strike(
+        now: number, lifeMs: number, length: number = .1 + Math.random() * .16, direction: number = Math.random(),
+    ) {
         const paths: Point[][] = [];
         // Only ever from the tip of the breakout wire, which is what it is there for
         const [, tip] = breakout(this.geometry);
-        const angle = -Math.PI * (.05 + Math.random() * .6);
-        growStreamer(tip, angle, this.geometry.unit * (.1 + Math.random() * .16), paths);
+        const angle = -Math.PI * (.05 + direction * .6);
+        growStreamer(tip, angle, this.geometry.unit * length, this.lineScale, paths);
         this.streamers.push({born: now, dies: now + lifeMs, paths});
     }
 
     private advance(now: number) {
         this.streamers = this.streamers.filter((streamer) => streamer.dies > now);
-        if (now >= this.nextStrike) {
+        if (this.props.music) {
+            for (const {lifeMs, pitch, strength} of this.props.music.getStrikes(now)) {
+                // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
+                const length = (.08 + .36 * strength) * (1.1 - .35 * pitch) * (.85 + Math.random() * .3);
+                this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);
+            }
+            this.streamers = this.streamers.slice(-MAX_STREAMERS);
+        } else if (now >= this.nextStrike) {
             // Bursts with pauses in between, as if playing a slow rhythm
             this.strike(now, 90 + Math.random() * 130);
             const pause = this.props.excited ? .02 : .06;
@@ -426,7 +455,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         ctx.lineJoin = 'round';
         for (const streamer of this.streamers) {
             const age = (now - streamer.born) / (streamer.dies - streamer.born);
-            drawStreamer(ctx, streamer, Math.max(0, 1 - age * age));
+            drawStreamer(ctx, streamer, this.lineScale, Math.max(0, 1 - age * age));
         }
     }
 }

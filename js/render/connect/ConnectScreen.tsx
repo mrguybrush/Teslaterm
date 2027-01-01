@@ -15,6 +15,7 @@ import {
 import {processIPC} from "../ipc/IPCProvider";
 import {ThemeToggle} from "../control/menu/Menu";
 import {ScreenWithDrop} from "../ScreenWithDrop";
+import {VisualizerButton} from "../visualizer/VisualizerButton";
 import {CoilPortrait} from "./CoilPortrait";
 import {ConnectForm} from "./ConnectForm";
 import {ConnectionPresets} from "./ConnectionPresets";
@@ -139,6 +140,7 @@ export class ConnectScreen extends ScreenWithDrop<ConnectScreenProps, ConnectScr
                     <Button variant={'secondary'} onClick={() => this.setState({showingSettings: true})}>
                         <Gear/> {tr('Settings')}
                     </Button>
+                    <VisualizerButton/>
                     <ThemeToggle darkMode={this.props.config.darkMode} setDarkMode={this.props.setDarkMode}/>
                 </header>
                 <div className={'fx-connect-columns'}>

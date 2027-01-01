@@ -11,6 +11,7 @@ import {MultiConnectionOptions, SingleConnectionOptions} from './SingleConnectio
 import {AutonomousPreset} from "./UIConfig";
 import {CoilID, coilSuffix} from "./constants";
 import {ConnectionPreset, FaderID} from "./IPCConstantsToRenderer";
+import {VisualizerEvent} from "./VisualizerTypes";
 
 // The type parameter is purely a compile-time safeguard to make sure both sides agree on what data should be sent over
 // this channel
@@ -97,10 +98,19 @@ export const IPC_CONSTANTS_TO_MAIN = {
         stopMedia: makeKey<undefined>('stop-media'),
     },
     midiMessage: makeKey<Uint8Array>('midi-message'),
+    visualizer: {
+        // What is played on this PC instead of the coil
+        event: makeKey<VisualizerEvent>('visualizer-event-to-main'),
+        open: makeKey<undefined>('visualizer-open'),
+    },
     show: {
         // The show was edited. Only matters if it is playing on a coil; for storing it there is "save".
         changed: makeKey<Show>('show-changed'),
         delete: makeKey<string>('show-delete'),
+        // Both ask for the file
+        exportFile: makeKey<Show>('show-export-file'),
+        importFile: makeKey<undefined>('show-import-file'),
+        loadExample: makeKey<undefined>('show-load-example'),
         pause: makeKey<undefined>('show-pause'),
         requestShows: makeKey<undefined>('show-request-list'),
         resume: makeKey<undefined>('show-resume'),

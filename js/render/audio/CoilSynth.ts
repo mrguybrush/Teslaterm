@@ -1,27 +1,31 @@
+import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
+import {VisualizerEvent} from "../../common/VisualizerTypes";
+import {processIPC} from "../ipc/IPCProvider";
+import {PulseSound, PulseStream} from "./PulseStream";
+
 // Real "singing" Tesla coils make sound by gating the spark on/off at audio rate, which produces
 // a harsh, buzzy tone close to a square/pulse wave rather than anything resembling a sampled
 // instrument - so a plain oscillator synth gets closer to the real thing than a MIDI sample
 // library would, with none of the download size. Shared between the MIDI playlist's local preview
 // player and the piano's local preview toggle.
-export interface PulseSound {
-    frequency: number;
-    // In ms. Without bursts one of them is 0.
-    burstOn: number;
-    burstOff: number;
-    // 0 to 1
-    level: number;
+let numSynths = 0;
+
+function visualize(event: VisualizerEvent) {
+    processIPC.send(IPC_CONSTANTS_TO_MAIN.visualizer.event, event);
 }
 
 export class CoilSynth {
+    private readonly visualizerKey = `pc${numSynths++}-`;
     private audioContext: AudioContext | undefined;
     private noteBus: AudioNode | undefined;
-    private pulses: { source: AudioBufferSourceNode, gain: GainNode } | undefined;
+    private pulses: PulseStream | undefined;
     private readonly activeNotes: Map<string, { oscillators: OscillatorNode[], gain: GainNode }> = new Map();
 
     // level: 0 to 1
     public noteOn(key: string, midiNote: number, level: number = 1) {
         this.ensureContext();
         this.noteOff(key);
+        visualize({key: this.visualizerKey + key, level, note: midiNote, type: 'noteOn'});
         const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
         const now = this.audioContext.currentTime;
 
@@ -59,6 +63,7 @@ export class CoilSynth {
             return;
         }
         this.activeNotes.delete(key);
+        visualize({key: this.visualizerKey + key, type: 'noteOff'});
         const now = this.audioContext.currentTime;
         active.gain.gain.cancelScheduledValues(now);
         active.gain.gain.setValueAtTime(active.gain.gain.value, now);
@@ -80,35 +85,30 @@ export class CoilSynth {
         }
     }
 
-    /**
-     * The sound of a coil in normal operation: one spark after the other, which at a low rate can be heard as single
-     * cracks. Replaces the pulses that were playing before.
-     */
+    /** Changes the level of a note that is already sounding. */
+    public setNoteLevel(key: string, level: number) {
+        this.activeNotes.get(key)?.gain.gain.setTargetAtTime(0.25 * level, this.audioContext.currentTime, 0.01);
+    }
+
+    /** Starts normal operation, or changes the values of what is already playing. */
     public startPulses(sound: PulseSound) {
         this.ensureContext();
-        this.stopPulses();
-        const now = this.audioContext.currentTime;
-        const source = this.audioContext.createBufferSource();
-        source.buffer = this.makePulses(sound);
-        source.loop = true;
-        const gain = this.audioContext.createGain();
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(sound.level, now + 0.004);
-        source.connect(gain);
-        gain.connect(this.noteBus);
-        source.start();
-        this.pulses = {gain, source};
+        const {burstOff, burstOn, frequency, level} = sound;
+        visualize({
+            key: this.visualizerKey + 'pulses', pulses: {bps: frequency, burstOff, burstOn, level}, type: 'pulses',
+        });
+        if (this.pulses) {
+            this.pulses.update(sound);
+        } else {
+            this.pulses = new PulseStream(this.audioContext, this.noteBus, sound);
+        }
     }
 
     public stopPulses() {
         if (this.pulses) {
-            const {gain, source} = this.pulses;
+            this.pulses.stop();
             this.pulses = undefined;
-            const now = this.audioContext.currentTime;
-            gain.gain.cancelScheduledValues(now);
-            gain.gain.setValueAtTime(gain.gain.value, now);
-            gain.gain.linearRampToValueAtTime(0, now + 0.008);
-            source.stop(now + 0.01);
+            visualize({key: this.visualizerKey + 'pulses', type: 'pulses'});
         }
     }
 
@@ -146,25 +146,6 @@ export class CoilSynth {
         if (this.audioContext.state === 'suspended') {
             void this.audioContext.resume();
         }
-    }
-
-    // A piece that can be repeated without a seam: a whole burst with the pause after it, or some pulses
-    private makePulses({burstOff, burstOn, frequency}: PulseSound): AudioBuffer {
-        const rate = this.audioContext.sampleRate;
-        const bursts = burstOn > 0 && burstOff > 0;
-        const activeSeconds = bursts ? burstOn / 1000 : Math.max(1, Math.round(frequency / 2)) / frequency;
-        const length = Math.round((bursts ? activeSeconds + burstOff / 1000 : activeSeconds) * rate);
-        const buffer = this.audioContext.createBuffer(1, Math.max(1, length), rate);
-        const samples = buffer.getChannelData(0);
-        const count = bursts ? Math.ceil(activeSeconds * frequency) : Math.round(activeSeconds * frequency);
-        const decay = Math.min(0.0012, 0.3 / frequency) * rate;
-        for (let pulse = 0; pulse < count; ++pulse) {
-            const start = Math.round(pulse * rate / frequency);
-            for (let i = 0; i < decay * 6 && start + i < samples.length; ++i) {
-                samples[start + i] += Math.exp(-i / decay) * (0.75 + 0.5 * (Math.random() - 0.5));
-            }
-        }
-        return buffer;
     }
 
     private ensureContext() {

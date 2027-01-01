@@ -3,6 +3,7 @@ import {tr} from "../../../common/i18n";
 import {ConnectionStatus, ToastSeverity} from "../../../common/IPCConstantsToRenderer";
 import {SynthType} from "../../../common/MediaTypes";
 import {ipcs} from "../../ipc/IPCProvider";
+import {visualizeMidi} from "../../Visualizer";
 import {BootloadableConnection} from "../bootloader/bootloadable_connection";
 import {isMulticoil} from "../connection";
 import {TerminalHandle, UD3Connection} from "../types/UD3Connection";
@@ -114,6 +115,7 @@ export class Connected implements IConnectionState {
     }
 
     public async sendMIDI(data: Buffer) {
+        visualizeMidi(this.activeConnection.getCoil(), data);
         await this.activeConnection.sendMidi(data);
         await this.activeConnection.setSynth(SynthType.MIDI, true);
     }

@@ -1,0 +1,6 @@
+/* --- Window with the coil that sparks to the music. Always dark, whatever the main window uses. --- */
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0b0f0e; }
+:fullscreen { cursor: none; }
+.fx-visualizer { position: relative; height: 100%; user-select: none; background: radial-gradient(circle at 50% 45%, #18201e, #0b0f0e 70%); }
+.fx-visualizer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-visualizer p { position: absolute; top: 16px; right: 20px; left: 20px; margin: 0; color: #a9b8b2; font: 400 15px/1.4 var(--font-inst), sans-serif; text-align: center; }

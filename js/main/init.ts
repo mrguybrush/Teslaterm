@@ -7,6 +7,7 @@ import * as IPC from "./ipc/IPCProvider";
 import * as midi from "./midi/midi";
 import * as sid from "./sid/sid";
 import {loadConfig} from "./TTConfigLoader";
+import {tickVisualizer} from "./Visualizer";
 
 export let config: TTConfig;
 
@@ -26,6 +27,7 @@ function tick200() {
 
 function tick100() {
     ipcs.tick100();
+    tickVisualizer();
     getMixer()?.tick100();
 }
 

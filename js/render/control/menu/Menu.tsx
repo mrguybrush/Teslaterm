@@ -8,6 +8,7 @@ import {ConnectionStatus, IPC_CONSTANTS_TO_RENDERER, IUD3State} from "../../../c
 import {TTConfig} from "../../../common/TTConfig";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
+import {VisualizerButton} from "../../visualizer/VisualizerButton";
 import {CoilPhase} from "../CoilPhase";
 import {TabControlLevelBase} from "../SingleCoilTab";
 import {CommandsMenuItem} from "./Commands";
@@ -91,8 +92,10 @@ export class MenuBar extends TTComponent<MenuProps, {}> {
                 <RecordToggle coil={level.coil} disabled={!allowInteraction}/>
                 <CommandsMenuItem ttConfig={this.props.ttConfig} disabled={!allowInteraction} coil={level.coil}/>
             </>}
-            {level.level !== 'single-coil' &&
-                <ThemeToggle darkMode={this.props.darkMode} setDarkMode={this.props.setDarkMode}/>}
+            {level.level !== 'single-coil' && <>
+                <VisualizerButton/>
+                <ThemeToggle darkMode={this.props.darkMode} setDarkMode={this.props.setDarkMode}/>
+            </>}
             {this.makeDisconnectButton()}
         </header>;
     }

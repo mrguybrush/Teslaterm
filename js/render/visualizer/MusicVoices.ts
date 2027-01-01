@@ -1,0 +1,118 @@
+import {VisualizerEvent, VisualizerPulses} from "../../common/VisualizerTypes";
+
+export interface Strike {
+    // 0 to 1
+    strength: number;
+    // 0 to 1, from the lowest to the highest notes
+    pitch: number;
+    lifeMs: number;
+}
+
+interface Voice {
+    strength: number;
+    pitch: number;
+    start: number;
+    nextStrike: number;
+    ended: boolean;
+}
+
+interface RunningPulses {
+    pulses: VisualizerPulses;
+    start: number;
+    nextStrike: number;
+}
+
+const LOWEST_NOTE = 30;
+const HIGHEST_NOTE = 96;
+// A held note is strongest at its beginning, which is what makes the rhythm visible
+const ATTACK_MS = 90;
+const DECAY_MS = 450;
+const HELD_STRENGTH = .5;
+const MAX_VOICES = 8;
+// More sparks per second can not be told apart
+const MIN_PULSE_PAUSE_MS = 40;
+
+/** Decides from the sounding notes when a spark has to leave the coil. */
+export class MusicVoices {
+    private readonly voices = new Map<string, Voice>();
+    private readonly pulses = new Map<string, RunningPulses>();
+
+    public handle(event: VisualizerEvent, now: number) {
+        if (event.type === 'noteOn') {
+            const pitch = (event.note - LOWEST_NOTE) / (HIGHEST_NOTE - LOWEST_NOTE);
+            // Inserted again, so that the newest ones are always last
+            this.voices.delete(event.key);
+            this.voices.set(event.key, {
+                ended: false,
+                nextStrike: now,
+                pitch: Math.max(0, Math.min(1, pitch)),
+                start: now,
+                strength: strengthOf(event.level),
+            });
+        } else if (event.type === 'noteOff') {
+            this.end(event.key);
+        } else if (event.type === 'pulses') {
+            if (event.pulses) {
+                const running = this.pulses.get(event.key);
+                // A change must not cause a spark of its own, and not wait for the end of a long pause either
+                this.pulses.set(event.key, {
+                    nextStrike: running ? Math.min(running.nextStrike, now + 1000 / event.pulses.bps) : now,
+                    pulses: event.pulses,
+                    start: running?.start ?? now,
+                });
+            } else {
+                this.pulses.delete(event.key);
+            }
+        } else {
+            for (const key of [...this.voices.keys()].filter((candidate) => candidate.startsWith(event.source + '-'))) {
+                this.end(key);
+            }
+        }
+    }
+
+    public getStrikes(now: number): Strike[] {
+        const strikes: Strike[] = [];
+        for (const voice of [...this.voices.values()].slice(-MAX_VOICES)) {
+            if (now >= voice.nextStrike) {
+                const age = now - voice.start;
+                const decay = Math.max(0, Math.min(1, (age - ATTACK_MS) / DECAY_MS));
+                strikes.push({
+                    lifeMs: 70 + Math.random() * 60,
+                    pitch: voice.pitch,
+                    strength: voice.strength * (1 - (1 - HELD_STRENGTH) * decay),
+                });
+                voice.nextStrike = now + 45 + Math.random() * 35;
+            }
+        }
+        // Even a note shorter than one frame got its spark by now
+        this.voices.forEach((voice, key) => {
+            if (voice.ended) {
+                this.voices.delete(key);
+            }
+        });
+        this.pulses.forEach((running) => {
+            const {bps, burstOff, burstOn, level} = running.pulses;
+            const bursts = burstOn > 0 && burstOff > 0;
+            const active = !bursts || (now - running.start) % (burstOn + burstOff) < burstOn;
+            if (active && now >= running.nextStrike) {
+                strikes.push({
+                    lifeMs: 60 + Math.random() * 50, pitch: Math.random(), strength: strengthOf(level),
+                });
+                running.nextStrike = now + Math.max(MIN_PULSE_PAUSE_MS, 1000 / Math.max(1, bps));
+            }
+        });
+        return strikes;
+    }
+
+    private end(key: string) {
+        const voice = this.voices.get(key);
+        if (voice) {
+            voice.ended = true;
+        }
+    }
+}
+
+// Quiet notes still have to be visible
+function strengthOf(level: number) {
+    return .3 + .7 * Math.max(0, Math.min(1, level));
+}

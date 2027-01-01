@@ -13,6 +13,7 @@ import {TerminalHandle} from "../connection/types/UD3Connection";
 import {ipcs} from "../ipc/IPCProvider";
 import {getEqState} from "../midi/CoilEqualizer";
 import {kill_msg} from "../midi/midi";
+import {visualizeMidi} from "../Visualizer";
 
 // The UD3 handles commands and MIDI data separately. These are the times it gets to finish one before the other has to
 // rely on it: the settings before the first note, and "tr stop" before switching to MIDI.
@@ -288,7 +289,9 @@ export class CoilShowOutput implements ShowOutput {
             this.soundingNotes.delete(key);
         }
         getFlightRecorder(this.coil).notifyActivity();
-        getOptionalUD3Connection(this.coil)?.sendMidi(Buffer.from(applyEq(getEqState(this.coil), data)))
+        const adjusted = applyEq(getEqState(this.coil), data);
+        visualizeMidi(this.coil, adjusted);
+        getOptionalUD3Connection(this.coil)?.sendMidi(Buffer.from(adjusted))
             .catch((err) => console.error("While playing MIDI in a show:", err));
     }
 
