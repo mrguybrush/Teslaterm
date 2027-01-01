@@ -59,6 +59,10 @@ export function openVisualizer(mainWindow: BrowserWindow) {
     ).catch((err) => console.error("Opening the visualization:", err));
 }
 
+export function setVisualizerOnTop(onTop: boolean) {
+    visualizer?.setAlwaysOnTop(onTop);
+}
+
 export function sendToVisualizer(event: VisualizerEvent) {
     visualizer?.webContents.send(IPC_CONSTANTS_TO_RENDERER.visualizerEvent.channel, event);
 }

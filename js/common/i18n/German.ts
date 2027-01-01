@@ -331,6 +331,7 @@ export const GERMAN = {
     // Tool tabs
     'Show tools': 'Werkzeuge einblenden',
     'Hide tools': 'Werkzeuge ausblenden',
+    'Always in front of other windows': 'Immer im Vordergrund',
     'Hide the left bar': 'Linke Leiste ausblenden',
     'Hide the right bar': 'Rechte Leiste ausblenden',
     'Hide the top bar': 'Obere Leiste ausblenden',

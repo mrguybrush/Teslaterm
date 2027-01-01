@@ -102,6 +102,8 @@ export const IPC_CONSTANTS_TO_MAIN = {
         // What is played on this PC instead of the coil
         event: makeKey<VisualizerEvent>('visualizer-event-to-main'),
         open: makeKey<undefined>('visualizer-open'),
+        // Whether the window stays in front of all others
+        setOnTop: makeKey<boolean>('visualizer-on-top'),
     },
     show: {
         // The show was edited. Only matters if it is playing on a coil; for storing it there is "save".

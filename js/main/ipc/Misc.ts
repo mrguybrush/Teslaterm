@@ -17,7 +17,7 @@ import {sendEqState, setEqEnabled, setEqPoints} from "../midi/CoilEqualizer";
 import {playMidiData, playMidiDataOn} from "../midi/midi";
 import {getUIConfig, setUIConfig} from "../UIConfigHandler";
 import {checkForUpdates, downloadAndInstallUpdate, listAvailableVersions, selectVersion} from "../UpdateChecker";
-import {openVisualizer, sendToVisualizer} from "../Visualizer";
+import {openVisualizer, sendToVisualizer, setVisualizerOnTop} from "../Visualizer";
 import {ipcs, MainIPC} from "./IPCProvider";
 import {TemporaryIPC} from "./TemporaryIPC";
 
@@ -112,6 +112,7 @@ export class CommonMiscIPC {
         });
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.visualizer.open, () => openVisualizer(mainWindow));
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.visualizer.event, sendToVisualizer);
+        this.processIPC.on(IPC_CONSTANTS_TO_MAIN.visualizer.setOnTop, setVisualizerOnTop);
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setLanguage, (language) => {
             setLanguage(language);
             setUIConfig({language});

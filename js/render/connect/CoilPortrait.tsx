@@ -66,8 +66,8 @@ function measure(width: number, height: number): Geometry {
 }
 
 function measureForMusic(width: number, height: number): Geometry {
-    const unit = Math.min(height * .8, width * 1.05);
-    return {cx: width / 2, floor: height * .5 + unit * .48, unit};
+    const unit = Math.min(height * .95, width * 1.2);
+    return {cx: width / 2, floor: height * .5 + unit * .41, unit};
 }
 
 /** How round a horizontal circle looks. The camera is slightly above the coil, so this shrinks with height. */
@@ -422,7 +422,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         if (this.props.music) {
             for (const {lifeMs, pitch, strength} of this.props.music.getStrikes(now)) {
                 // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
-                const length = (.08 + .36 * strength) * (1.1 - .35 * pitch) * (.85 + Math.random() * .3);
+                const length = (.07 + .29 * strength) * (1.1 - .35 * pitch) * (.85 + Math.random() * .3);
                 this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);
             }
             this.streamers = this.streamers.slice(-MAX_STREAMERS);

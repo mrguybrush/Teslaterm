@@ -1,11 +1,15 @@
 import React from "react";
+import {PinAngle, PinAngleFill} from "react-bootstrap-icons";
 import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {CoilPortrait} from "../connect/CoilPortrait";
 import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
+import {Remembered} from "../ui/Remembered";
 import {MusicVoices} from "./MusicVoices";
+
+const onTop = new Remembered<boolean>('flux-visualizer-on-top', (stored) => stored === true);
 
 /** The whole content of the visualization window. */
 export class Visualizer extends TTComponent<{}, { started: boolean }> {
@@ -24,6 +28,7 @@ export class Visualizer extends TTComponent<{}, { started: boolean }> {
             }
         });
         window.addEventListener('keydown', this.onKeyDown, true);
+        processIPC.send(IPC_CONSTANTS_TO_MAIN.visualizer.setOnTop, onTop.value);
     }
 
     public componentWillUnmount() {
@@ -32,11 +37,29 @@ export class Visualizer extends TTComponent<{}, { started: boolean }> {
     }
 
     public render() {
-        return <div className={'fx-visualizer'} onDoubleClick={toggleFullscreen}>
+        const pinLabel = tr('Always in front of other windows');
+        return <div
+            className={'fx-visualizer' + (this.state.started ? '' : ' idle')}
+            onDoubleClick={toggleFullscreen}
+        >
             <CoilPortrait excited={false} music={this.music}/>
             {!this.state.started && <p>
                 {tr('Play some music in the main window. Double-click or F11 for full screen.')}
             </p>}
+            <button
+                type={'button'}
+                className={'fx-icon-btn'}
+                title={pinLabel}
+                aria-label={pinLabel}
+                aria-pressed={onTop.value}
+                onMouseDown={(ev) => ev.preventDefault()}
+                onDoubleClick={(ev) => ev.stopPropagation()}
+                onClick={() => {
+                    onTop.set(!onTop.value);
+                    processIPC.send(IPC_CONSTANTS_TO_MAIN.visualizer.setOnTop, onTop.value);
+                    this.forceUpdate();
+                }}
+            >{onTop.value ? <PinAngleFill/> : <PinAngle/>}</button>
         </div>;
     }
 
