@@ -2,6 +2,7 @@ import {getSetupAt, isNoteOff, isNoteOn, MidiSong, SongEvent, SongNote} from "./
 import {scaleOntimeCurve, valueRange} from "./ShowCurves";
 import {blockEnd, isAudible, MidiBlock, roundTime, Show, ShowBlock} from "./ShowTypes";
 import {GetSong} from "./ShowPlayer";
+import {songFor} from "./ShowTranspose";
 
 // A coil can only do one thing at a time, so several tracks have to be made into one before they are played on it.
 
@@ -45,7 +46,7 @@ function mergeSongs(blocks: MidiBlock[], start: number, duration: number, getSon
     const events: SongEvent[] = [];
     const notes: SongNote[] = [];
     for (const block of blocks) {
-        const song = getSong(block.filename);
+        const song = songFor(getSong(block.filename), block);
         const shift = block.start - start - block.offset;
         const from = block.offset;
         const to = block.offset + block.duration;

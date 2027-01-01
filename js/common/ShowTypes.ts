@@ -41,6 +41,8 @@ export interface MidiBlock extends ShowBlockBase {
     // Where in the file the block starts, in seconds
     offset: number;
     fileDuration: number;
+    // In semitones
+    transpose?: number;
 }
 
 export type ShowBlock = NormalBlock | MidiBlock;
@@ -175,6 +177,8 @@ function readBlock(raw: any): ShowBlock | undefined {
             fileDuration: numberIn(raw.fileDuration, 0, 86400, base.duration),
             filename: raw.filename,
             offset: numberIn(raw.offset, 0, 86400, 0),
+            ...(Number.isInteger(raw.transpose) && raw.transpose !== 0 ?
+                {transpose: Math.max(-24, Math.min(24, raw.transpose))} : {}),
             type: 'midi',
         };
     } else {

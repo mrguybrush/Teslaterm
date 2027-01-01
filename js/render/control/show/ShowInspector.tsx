@@ -3,7 +3,8 @@ import {Button} from "react-bootstrap";
 import {Clipboard, Files, LayoutSplit, MusicNoteList, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {baseValue, curveLimits, hasParameter, valueRange, withPoints} from "../../../common/ShowCurves";
-import {CurveParameter, ShowBlock} from "../../../common/ShowTypes";
+import {MAX_TRANSPOSE} from "../../../common/ShowTranspose";
+import {CurveParameter, MidiBlock, ShowBlock} from "../../../common/ShowTypes";
 import {SimpleSlider} from "../sliders/SimpleSlider";
 import {CurveNote} from "./CurveLine";
 import {curveName, curveUnit, songName} from "./ShowFormat";
@@ -83,6 +84,14 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                     disabled={!this.props.editNotes}
                     onClick={this.props.editNotes}
                 ><MusicNoteList/> {tr('Edit notes')}</Button>}
+                {block.type === 'midi' && <div className={'fx-show-group'} title={tr('Semitones, with Shift an octave')}>
+                    <span style={{marginRight: 4}}>{tr('Transpose')}</span>
+                    {this.transposeButton(block, -1)}
+                    <b style={{minWidth: '2.4em', textAlign: 'center'}}>
+                        {(block.transpose > 0 ? '+' : '') + (block.transpose ?? 0)}
+                    </b>
+                    {this.transposeButton(block, 1)}
+                </div>}
                 <div className={'fx-show-group'}>
                     {this.button(tr('Split at the playhead (S)'), <LayoutSplit/>, split, !canSplit)}
                     {this.button(tr('Copy (Ctrl+C)'), <Clipboard/>, this.props.copy)}
@@ -99,6 +108,18 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                 {slider('burstOff')}
             </div>
         </section>;
+    }
+
+    private transposeButton(block: MidiBlock, direction: number) {
+        const value = block.transpose ?? 0;
+        return <Button
+            size={'sm'}
+            variant={'secondary'}
+            aria-label={tr(direction > 0 ? 'Transpose up' : 'Transpose down')}
+            disabled={value * direction >= MAX_TRANSPOSE}
+            onClick={(ev: React.MouseEvent) => this.props.change({transpose: Math.max(-MAX_TRANSPOSE,
+                Math.min(MAX_TRANSPOSE, value + direction * (ev.shiftKey ? 12 : 1)))} as Partial<ShowBlock>)}
+        >{direction > 0 ? '+' : '−'}</Button>;
     }
 
     private button(title: string, icon: React.ReactNode, onClick: () => any, disabled = false, extraClass = '') {

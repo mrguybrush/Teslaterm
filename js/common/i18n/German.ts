@@ -440,6 +440,10 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'The feather and the spark': 'Die Feder und der Funke',
+    'Semitones, with Shift an octave': 'Halbtöne, mit Umschalt eine Oktave',
+    'Transpose up': 'Höher',
+    'Transpose down': 'Tiefer',
     'Thunderstorm': 'Gewitter',
     'Heartbeat': 'Herzschlag',
     'Rocket launch': 'Raketenstart',

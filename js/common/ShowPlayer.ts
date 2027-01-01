@@ -1,6 +1,7 @@
 import {getSetupAt, MidiSong} from "./MidiSong";
 import {blockAtTime, scaleOntimeCurve} from "./ShowCurves";
 import {blockEnd, MidiBlock, Show, ShowBlock, showLength, ShowPlaybackState, ShowTrack, isAudible} from "./ShowTypes";
+import {songFor} from "./ShowTranspose";
 
 /** What the blocks of one track are played on: a coil, or the speakers of this computer. */
 export interface ShowOutput {
@@ -36,7 +37,7 @@ function songPosition(block: MidiBlock, position: number) {
 // True for the two halves of a split block as well
 function continuesSeamlessly(before: ShowBlock, after: ShowBlock) {
     if (before.type === 'midi') {
-        return after.type === 'midi' && before.filename === after.filename &&
+        return after.type === 'midi' && before.filename === after.filename && before.transpose === after.transpose &&
             before.start - before.offset === after.start - after.offset;
     } else {
         return after.type === 'normal';
@@ -182,7 +183,7 @@ class TrackPlayer {
     }
 
     private songOf(block: ShowBlock) {
-        return block.type === 'midi' ? this.getSong(block.filename) : undefined;
+        return block.type === 'midi' ? songFor(this.getSong(block.filename), block) : undefined;
     }
 }
 
