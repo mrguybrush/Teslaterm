@@ -77,7 +77,7 @@ const FLASH_THREAD: SparkLayer = {blur: 1.1, color: '255, 235, 255', opacity: .8
 const HAZE_RESOLUTION = .5;
 const FLASH_FROM = 1;
 // Every now and then a spark hits the ground instead of ending in the air
-const IMPACT_PAUSE_MS = [3000, 8000];
+const IMPACT_PAUSE_MS = [3000, 4000];
 const IMPACT_LIFE_MS = 340;
 const IMPACT_BRIGHTNESS = 1.9;
 // Pieces of about the same strength are drawn together
