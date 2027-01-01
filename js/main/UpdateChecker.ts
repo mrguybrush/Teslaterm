@@ -143,13 +143,15 @@ function isNewerVersion(remoteTag: string, currentVersion: string): boolean {
     return compareVersions(remoteTag, currentVersion) > 0;
 }
 
-// Newest first, as GitHub returns them. Not releases/latest: that is one release for the whole
-// repository and would usually be a classic Teslaterm one.
+// Newest first. GitHub sorts those of the same day by name, which puts 1.0.10 behind 1.0.9.
+// Not releases/latest: that is one release for the whole repository and would usually be a classic Teslaterm one.
 async function listFluxReleases(): Promise<GithubRelease[]> {
     const releases = await httpGetJson<GithubRelease[]>(
         `https://api.github.com/repos/${REPO}/releases?per_page=100`,
     );
-    return releases.filter((r) => r.tag_name.startsWith(TAG_PREFIX));
+    return releases
+        .filter((r) => r.tag_name.startsWith(TAG_PREFIX))
+        .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 }
 
 // The PowerShell script that does the actual work once this app has exited:
@@ -247,8 +249,7 @@ export async function checkForUpdates() {
 }
 
 // Lets the user install any past release, not just the newest one - e.g. to roll back a version
-// that misbehaves. GitHub returns releases newest-first, which is also the order the dropdown
-// should show them in.
+// that misbehaves.
 export async function listAvailableVersions() {
     if (process.platform !== "win32") {
         reportStatus(tr('Automatic updates are only supported on Windows builds for now.'), true);
