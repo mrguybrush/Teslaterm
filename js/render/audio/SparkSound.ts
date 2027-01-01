@@ -1,17 +1,9 @@
-// The crack of the air, which makes most of the bright hiss. Matched to a recording of a real coil, like the rest.
-const CRACK_SECONDS = .00145;
-const CRACK_LEVEL = 2;
-// Ringing of the spark itself, this is what makes it sound like metal
 const RING_HZ = 2300;
-const RING_SECONDS = .0015;
-const RING_LEVEL = .055;
 // The air is pushed away at once and then flows back
-const RETURN_LEVEL = .21;
-// No spark is like the one before
-const VARIATION = .015;
-// After a strong spark there is less energy left for the next one. That growls an octave below the tone.
-const EVERY_SECOND = .09;
+const RETURN_LEVEL = .25;
 const LOOP_SECONDS = 1.3;
+
+import {soundSettings} from "./SoundSettings";
 
 /**
  * Calculates the sound of sparks sample by sample: a hard edge with a short decay, the crack of the air, and some
@@ -20,7 +12,7 @@ const LOOP_SECONDS = 1.3;
 export class SparkSound {
     private readonly rate: number;
     private crackFade = 0;
-    private readonly ringFade: number;
+    private ringFade = 0;
     private body = 0;
     private bodyFade = 0;
     private backflow = 0;
@@ -33,23 +25,25 @@ export class SparkSound {
 
     constructor(rate: number) {
         this.rate = rate;
-        this.ringFade = Math.exp(-1 / (RING_SECONDS * rate));
     }
 
     /** The next sample is the beginning of a spark. Frequency: how many of them there are per second. */
     public strike(frequency: number) {
-        const strength = (1 + VARIATION * (Math.random() - .5)) * (this.weak ? 1 - EVERY_SECOND : 1);
+        const {growl, hiss, hissMs, ring, sparkLength, variation} = soundSettings.value;
+        const strength = (1 + variation * (Math.random() - .5)) * (this.weak ? 1 - growl : 1);
         this.weak = !this.weak;
-        const bodySeconds = Math.min(.00107, .04 / frequency);
+        const bodySeconds = Math.min(.0012, sparkLength / frequency);
         // At high tones the cracks would merge into a hiss
         const clarity = Math.min(1, 350 / frequency);
-        this.crackFade = Math.exp(-1 / (CRACK_SECONDS * Math.sqrt(clarity) * this.rate));
+        this.crackFade = Math.exp(-1 / (hissMs / 1000 * Math.sqrt(clarity) * this.rate));
+        // Short ringing goes with loud, long with quiet
+        this.ringFade = Math.exp(-1 / ((ring > .3 ? .0006 : .0015) * this.rate));
         this.bodyFade = Math.exp(-1 / (bodySeconds * this.rate));
         this.backflowFade = Math.exp(-1 / (3 * bodySeconds * this.rate));
         this.body += strength * (1 + RETURN_LEVEL);
         this.backflow += strength * RETURN_LEVEL;
-        this.crack = CRACK_LEVEL * Math.sqrt(clarity) * strength;
-        this.ring = RING_LEVEL * Math.sqrt(clarity) * strength;
+        this.crack = hiss * Math.sqrt(clarity) * strength;
+        this.ring = ring * Math.sqrt(clarity) * strength;
         this.ringPhase = 0;
     }
 

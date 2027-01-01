@@ -251,12 +251,17 @@ export class ShowPlayer {
 
     public seek(position: number) {
         this.tracks.forEach((track, i) => {
-            const next = track.blockAt(this.show.tracks[i], position);
+            const next = track.blockAt(this.audible(i), position);
             track.leave(next && blockAtTime(next, position - next.start));
         });
         this.basePosition = position;
         this.baseTime = performance.now();
         this.onChange();
+    }
+
+    private audible(index: number) {
+        const track = this.show.tracks[index];
+        return track?.muted ? undefined : track;
     }
 
     private halt(state: ShowPlaybackState, position: number) {
@@ -276,7 +281,7 @@ export class ShowPlayer {
         if (position >= showLength(this.show)) {
             this.stop();
         } else {
-            this.tracks.forEach((track, i) => track.advance(this.show.tracks[i], position));
+            this.tracks.forEach((track, i) => track.advance(this.audible(i), position));
         }
     }
 

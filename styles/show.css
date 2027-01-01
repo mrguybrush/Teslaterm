@@ -127,3 +127,12 @@
 .fx-show-curve-note { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--ink-2); font-size: 14px; }
 .fx-show-files-toggle::after { display: none; }
 .fx-show-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+.fx-show-track.active { box-shadow: inset 0 0 0 2px #df8b4e; }
+.fx-show-track.muted .fx-show-block { opacity: .4; }
+.fx-show-track-head { position: sticky; left: 0; z-index: 5; display: inline-flex; gap: 2px; padding: 2px 4px; border-radius: 0 0 6px 0; background: rgba(20, 28, 26, .82); font-size: 11px; color: #d5dedb; }
+.fx-show-track-head button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 3px; }
+.fx-show-track-head .name[aria-pressed=true] { color: #df8b4e; font-weight: 600; }
+.fx-show-track + .fx-show-track { border-top: 1px solid var(--line); }
+.fx-show-track-head { height: 18px; line-height: 16px; }
+.fx-show-track .fx-show-block { top: 20px; }

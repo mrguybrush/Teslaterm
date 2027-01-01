@@ -36,6 +36,7 @@ import {
     CurveParameter,
     DEFAULT_TEMPO,
     MAX_POWER,
+    MAX_TRACKS,
     MidiBlock,
     newID,
     roundTime,
@@ -91,6 +92,7 @@ interface ShowPanelState {
     shows?: Show[];
     showID?: string;
     selectedIDs: string[];
+    activeTrack: number;
     library?: MidiLibraryEntry[];
     sliders?: ISliderState;
     scale: number;
@@ -136,6 +138,10 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     private readonly songs = new Map<string, MidiSong>();
     private readonly requestedSongs = new Set<string>();
     private preview?: ShowPlayer;
+    // One for each track, kept as each needs its own audio
+    private readonly previewOutputs: ShowPreviewOutput[] = [];
+    // Where the running recording goes
+    private recordAt?: { track: number, time: number };
     // State of the coil, and when it was received
     private coilState?: ShowPlayerState;
     private coilStateTime = 0;
@@ -154,7 +160,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     constructor(props: ShowPanelProps) {
         super(props);
         this.state = {
-            cursor: 0, line: lastLine, outputToCoil: false, playback: 'stopped', recordBarOpen: false,
+            activeTrack: 0, cursor: 0, line: lastLine, outputToCoil: false, playback: 'stopped', recordBarOpen: false,
             recordSettings: lastRecordSettings, recording: false, scale: 40, selectedIDs: [],
             sliders: props.getSliders(),
         };
@@ -178,6 +184,11 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.playerState, (state) => this.onCoilState(state));
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.library, (library) => this.setState({library}));
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.previewFile, ({bytes, filename}) => {
+            if (this.recordingToPlace === filename) {
+                this.songs.set(filename, parseMidiSong(new Uint8Array(bytes)));
+                this.placeRecording(filename);
+                return;
+            }
             try {
                 this.songs.set(filename, parseMidiSong(new Uint8Array(bytes)));
                 this.forceUpdate();
@@ -198,7 +209,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 this.waitingForRecording = false;
                 if (filename) {
                     this.setState({recordMessage: tr('Inserted as "{name}"', {name: songName(filename)})});
-                    this.addMidiBlock(filename);
+                    this.addRecording(filename);
                 } else {
                     this.setState({recordMessage: tr('Saving failed: {error}', {error})});
                 }
@@ -258,7 +269,12 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     toggle={() => this.state.recording ? this.stopRecording() : this.startRecording()}
                     close={() => this.setState({recordBarOpen: false, recordMessage: undefined})}
                 />}
-                <div className={'fx-show-timeline'}>
+                <div
+                    className={'fx-show-timeline'}
+                    style={show.tracks.length > 1 ?
+                        // Room for the ruler and every track
+                        {maxHeight: 'none', minHeight: 30 + 66 * show.tracks.length} : undefined}
+                >
                     <div className={'fx-show-power'}>
                         <div title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}>
                             <SimpleSlider
@@ -273,6 +289,12 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                             />
                         </div>
                         {this.renderLineSelect()}
+                        <Button
+                            size={'sm'}
+                            variant={'secondary'}
+                            disabled={show.tracks.length >= MAX_TRACKS}
+                            onClick={() => this.addTrack()}
+                        ><PlusLg/> {tr('Track')}</Button>
                     </div>
                     <div className={'fx-show-zoom'}>
                         {this.button(tr('Zoom out'), <ZoomOut/>, () => this.zoom(0.667))}
@@ -281,6 +303,13 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     </div>
                     <ShowTimeline
                         ref={this.timelineRef}
+                        tracks={show.tracks}
+                        active={this.trackIndex}
+                        activate={(track) => this.activate(track)}
+                        mute={(track) => this.commit({...show, tracks: show.tracks.map(
+                            (other, i) => i === track ? {...other, muted: !other.muted} : other,
+                        )})}
+                        removeTrack={(track) => this.removeTrack(track)}
                         blocks={this.blocks}
                         selectedIDs={this.state.selectedIDs}
                         ripple={ripple.value}
@@ -295,7 +324,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         isMissing={(filename) => this.isMissing(filename)}
                         select={(selectedIDs) => this.setState({selectedIDs})}
                         seek={(time) => this.seek(roundTime(time))}
-                        change={(blocks, key) => this.changeBlocks(blocks, key, Infinity)}
+                        change={(blocks, key, track) => this.changeTrack({blocks}, key, Infinity, track)}
                         paste={clipboard.length > 0 ? (time) => this.paste(time) : undefined}
                         zoom={(factor) => this.zoom(factor)}
                     />
@@ -328,13 +357,17 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         return this.state.shows?.find(({id}) => id === this.state.showID);
     }
 
-    // For now there is exactly one coil and therefore one track
+    private get trackIndex(): number {
+        return Math.min(this.state.activeTrack, (this.show?.tracks.length ?? 1) - 1);
+    }
+
+    // Of the marked track
     private get blocks(): ShowBlock[] {
-        return this.show?.tracks[0].blocks ?? [];
+        return this.show?.tracks[this.trackIndex].blocks ?? [];
     }
 
     private get power(): number {
-        return this.show?.tracks[0].power ?? 1;
+        return this.show?.tracks[this.trackIndex].power ?? 1;
     }
 
     private get selection(): ShowBlock[] {
@@ -459,7 +492,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     className={'fx-icon-btn fx-show-play'}
                     title={playing ? tr('Pause (Space)') : tr('Play (Space)')}
                     aria-label={playing ? tr('Pause') : tr('Play')}
-                    disabled={this.blocks.length === 0}
+                    disabled={showLength(show) === 0}
                     onClick={() => this.togglePlay()}
                 >{playing ? <PauseFill/> : <PlayFill/>}</button>
                 {this.button(tr('Stop'), <StopFill/>, () => this.stop(), playback === 'stopped')}
@@ -651,7 +684,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.stop();
         this.save();
         lastShowID = showID;
-        this.setState({cursor: 0, selectedIDs: [], showID, shows});
+        this.setState({activeTrack: 0, cursor: 0, selectedIDs: [], showID, shows});
     }
 
     private addShow(show: Show) {
@@ -721,9 +754,32 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.changeTrack({blocks}, key, maxPause);
     }
 
-    private changeTrack(changes: Partial<ShowTrack>, key?: string, maxPause?: number) {
+    private changeTrack(changes: Partial<ShowTrack>, key?: string, maxPause?: number, index = this.trackIndex) {
         const show = this.show;
-        this.commit({...show, tracks: [{...show.tracks[0], ...changes}, ...show.tracks.slice(1)]}, key, maxPause);
+        const tracks = show.tracks.map((track, i) => i === index ? {...track, ...changes} : track);
+        this.commit({...show, tracks}, key, maxPause);
+    }
+
+    private activate(activeTrack: number) {
+        if (activeTrack !== this.trackIndex) {
+            this.setState({activeTrack, selectedIDs: []});
+        }
+    }
+
+    private addTrack() {
+        const show = this.show;
+        // The preview has no output for it yet
+        this.stop();
+        this.commit({...show, tracks: [...show.tracks, {blocks: [], id: newID(), power: 1}]});
+        this.setState({activeTrack: show.tracks.length, selectedIDs: []});
+    }
+
+    // Can be undone
+    private removeTrack(index: number) {
+        const show = this.show;
+        this.stop();
+        this.commit({...show, tracks: show.tracks.filter((_, i) => i !== index)});
+        this.setState({activeTrack: Math.max(0, this.trackIndex - (index <= this.trackIndex ? 1 : 0)), selectedIDs: []});
     }
 
     private undo() {
@@ -770,6 +826,48 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             duration: DEFAULT_BLOCK_SECONDS,
             type: 'normal',
         });
+    }
+
+    private recordingToPlace?: string;
+
+    private addRecording(filename: string) {
+        this.recordingToPlace = filename;
+        this.requestSong(filename);
+    }
+
+    // Into the marked track, at the time where it was started. Nothing already there is moved or replaced: if there
+    // is something in the way, it gets a track of its own.
+    private placeRecording(filename: string) {
+        this.recordingToPlace = undefined;
+        const song = this.songs.get(filename);
+        const show = this.show;
+        const {time, track} = this.recordAt ?? {time: 0, track: this.trackIndex};
+        const duration = Math.max(1, roundTime(song.duration));
+        const block: ShowBlock = {
+            ...this.getDefaults(), duration, fileDuration: duration, filename, offset: 0, start: time, type: 'midi',
+        };
+        const free = (blocks: ShowBlock[]) =>
+            blocks.every((other) => blockEnd(other) <= time || other.start >= roundTime(time + duration));
+        let target = show.tracks[track] && free(show.tracks[track].blocks) ? track :
+            show.tracks.findIndex((other, i) => i > track && free(other.blocks));
+        const tracks = [...show.tracks];
+        if (target < 0) {
+            if (tracks.length >= MAX_TRACKS) {
+                this.setState({recordMessage: tr('No free track. The recording is in the MIDI archive.')});
+                return;
+            }
+            target = tracks.push({blocks: [], id: newID(), power: 1}) - 1;
+        }
+        tracks[target] = {
+            ...tracks[target], blocks: [...tracks[target].blocks, block].sort((a, b) => a.start - b.start),
+        };
+        this.commit({...show, tracks});
+        this.setState({activeTrack: target, selectedIDs: [block.id]});
+        if (target !== track) {
+            this.setState({recordMessage: tr('Something was in the way, so it went to track {number}.', {
+                number: target + 1,
+            })});
+        }
     }
 
     // The length known to the archive is wrong for files that change their tempo, so the file itself is needed
@@ -905,7 +1003,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     }
 
     private requestSongs() {
-        for (const block of this.blocks) {
+        for (const block of this.show?.tracks.flatMap((track) => track.blocks) ?? []) {
             if (
                 block.type === 'midi' && this.state.library &&
                 !this.requestedSongs.has(block.filename) && !this.isMissing(block.filename)
@@ -921,26 +1019,33 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     }
 
     private togglePlay() {
-        if (this.blocks.length === 0) {
+        if (showLength(this.show) === 0) {
             return;
         }
         const {cursor, playback} = this.state;
         const position = cursor >= showLength(this.show) ? 0 : cursor;
         if (this.coilPlays) {
             processIPC.send(playback === 'playing' ? CHANNELS.pause : CHANNELS.resume, undefined);
-        } else if (this.state.outputToCoil) {
-            processIPC.send(CHANNELS.start, {coils: [this.props.coil], position, show: this.show});
         } else if (playback === 'playing') {
             this.preview.pause();
         } else {
-            if (!this.preview) {
-                this.preview = new ShowPlayer(
-                    this.show, [new ShowPreviewOutput(() => this.maxOntime)], (filename) => this.songs.get(filename),
-                );
-                this.preview.onChange = () => this.onPreviewState();
-            }
-            this.preview.play(playback === 'paused' ? undefined : position);
+            this.playFrom(playback === 'paused' && !this.state.outputToCoil ? undefined : position);
         }
+    }
+
+    // On the coil or on this PC, depending on the switch
+    private playFrom(position?: number) {
+        if (this.state.outputToCoil) {
+            processIPC.send(CHANNELS.start, {coils: [this.props.coil], position, show: this.show});
+            return;
+        }
+        if (!this.preview) {
+            const outputs = this.show.tracks.map((_, i) => this.previewOutputs[i] ??
+                (this.previewOutputs[i] = new ShowPreviewOutput(() => this.maxOntime)));
+            this.preview = new ShowPlayer(this.show, outputs, (filename) => this.songs.get(filename));
+            this.preview.onChange = () => this.onPreviewState();
+        }
+        this.preview.play(position);
     }
 
     private stop() {
@@ -977,7 +1082,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         if (preview.state === 'stopped') {
             this.preview = undefined;
         }
-        this.setState({cursor: preview.position, playback: preview.state});
+        // While recording the cursor marks where it started
+        this.setState({cursor: this.recorder ? this.state.cursor : preview.position, playback: preview.state});
     }
 
     private onCoilState(state: ShowPlayerState) {
@@ -1002,6 +1108,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         const {bpm, metronome} = this.state.recordSettings;
         this.stop();
         this.setState({countIn: 1, cursor, recordMessage: undefined, recording: true});
+        this.recordAt = {time: cursor, track: this.trackIndex};
+        let playing = false;
         this.recorder = new PianoMidiRecorder(bpm, 4, {
             onBeat: (countIn, accent) => {
                 if (countIn !== this.state.countIn) {
@@ -1009,6 +1117,13 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 }
                 if (countIn !== undefined || metronome) {
                     this.clicks.click(accent);
+                }
+                // The other tracks start together with the recording
+                if (countIn === undefined && !playing) {
+                    playing = true;
+                    if (cursor < showLength(this.show)) {
+                        this.playFrom(cursor);
+                    }
                 }
             },
         });
@@ -1023,6 +1138,11 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         const recording = this.recorder.finish(tr('{name} recording', {name: this.show.name}));
         this.recorder = undefined;
         this.props.setCapture(undefined);
+        if (this.coilPlays) {
+            processIPC.send(CHANNELS.stop, undefined);
+        }
+        this.endPreview();
+        this.setState({playback: 'stopped'});
         this.setState({countIn: undefined, recording: false});
         if (recording) {
             this.waitingForRecording = true;

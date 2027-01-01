@@ -78,3 +78,9 @@
     .fx-connect .fx-card { padding: 15px; }
     .fx-connect-form, .fx-connect-form > .fx-card:first-child, .fx-options { gap: 11px; }
 }
+
+/* The sparks go on behind the right side, which lets them shine through */
+.fx-connect-hero { overflow: visible; }
+.fx-connect-hero .fx-portrait { width: 100vw; z-index: 1; pointer-events: none; }
+.fx-connect-main { position: relative; z-index: 2; }
+.fx-connect .fx-connect-main .fx-card { background-color: color-mix(in srgb, var(--panel) 78%, transparent); }

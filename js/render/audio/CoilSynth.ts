@@ -2,13 +2,13 @@ import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {VisualizerEvent} from "../../common/VisualizerTypes";
 import {processIPC} from "../ipc/IPCProvider";
 import {PulseSound, PulseStream} from "./PulseStream";
+import {soundSettings} from "./SoundSettings";
 import {makeSparkTone} from "./SparkSound";
 
 // A singing Tesla coil makes one spark per cycle of the tone. Rows of calculated sparks come much closer to that than
 // any oscillator or sampled instrument. Shared between the MIDI playlist's local preview, the shows and the piano.
 const NOTE_LEVEL = .5;
-const DRIVE = 6;
-const MASTER_LEVEL = .24;
+const MASTER_LEVEL = .16;
 
 interface ActiveNote {
     // At which the source plays at its normal speed
@@ -149,29 +149,43 @@ export class CoilSynth {
         // 'interactive' is the lowest-latency preset (smallest internal buffer) - already the
         // default with no options, but named explicitly here since it's the reason this exists.
         this.audioContext = new AudioContext({latencyHint: 'interactive'});
-        const shaper = this.audioContext.createWaveShaper();
-        shaper.curve = CoilSynth.makeDistortionCurve();
+        const context = this.audioContext;
+        const shaper = context.createWaveShaper();
         shaper.oversample = '4x';
-        // Filters which make it sound like a recording of a real coil: hardly any bass, most of it high up
-        const filter = (type: BiquadFilterType, frequency: number, q: number, gain: number = 0) => {
-            const node = this.audioContext.createBiquadFilter();
+        const filter = (type: BiquadFilterType, frequency: number) => {
+            const node = context.createBiquadFilter();
             node.type = type;
             node.frequency.value = frequency;
-            node.Q.value = q;
-            node.gain.value = gain;
+            node.Q.value = .7;
             return node;
         };
-        const filters = [
-            filter('highpass', 196, 0),
-            filter('highpass', 196, 0),
-            filter('peaking', 2000, 1.4, 5.4),
-            filter('peaking', 3570, 2, 1),
-            filter('lowpass', 7000, 0),
-        ];
-        const master = this.audioContext.createGain();
-        master.gain.value = MASTER_LEVEL;
-        ([shaper, ...filters, master] as AudioNode[]).reduce((from, to) => from.connect(to));
-        master.connect(this.audioContext.destination);
+        const lowCut = filter('highpass', 40);
+        const lowCut2 = filter('highpass', 40);
+        // Q of these two is in dB
+        lowCut.Q.value = lowCut2.Q.value = -3;
+        const bass = filter('lowshelf', 220);
+        const presence = filter('peaking', 2200);
+        const treble = filter('lowpass', 20000);
+        treble.Q.value = -3;
+        const master = context.createGain();
+        ([shaper, lowCut, lowCut2, bass, presence, treble, master] as AudioNode[])
+            .reduce((from, to) => from.connect(to));
+        master.connect(context.destination);
+        const apply = () => {
+            const settings = soundSettings.value;
+            shaper.curve = CoilSynth.makeDistortionCurve(settings.drive);
+            lowCut.frequency.value = settings.lowCut;
+            // Only once for a gentle slope at the very bottom
+            lowCut2.frequency.value = settings.lowCut > 100 ? settings.lowCut : 10;
+            bass.gain.value = settings.bass;
+            presence.gain.value = settings.presence;
+            treble.frequency.value = Math.min(settings.treble, context.sampleRate / 2);
+            master.gain.value = MASTER_LEVEL * settings.volume;
+            this.tones.clear();
+        };
+        apply();
+        // Kept for as long as the synth exists, which is as long as what uses it
+        soundSettings.listen(apply);
         this.noteBus = shaper;
     }
 
@@ -183,12 +197,12 @@ export class CoilSynth {
     }
 
     // Hard, but never clipping, however many notes are sounding
-    private static makeDistortionCurve(): Float32Array {
+    private static makeDistortionCurve(drive: number): Float32Array {
         const samples = 1025;
         const curve = new Float32Array(samples);
         for (let i = 0; i < samples; ++i) {
             const x = (i * 2) / (samples - 1) - 1;
-            curve[i] = Math.tanh(DRIVE * x) / Math.tanh(DRIVE);
+            curve[i] = Math.tanh(drive * x) / Math.tanh(drive);
         }
         return curve;
     }

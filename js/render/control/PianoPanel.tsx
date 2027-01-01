@@ -15,6 +15,7 @@ import {MidiInputRouting} from "./MidiInputRouting";
 import {MidiSourceSelect} from "./MidiSourceSelect";
 import {PianoMidiRecorder} from "./PianoMidiRecorder";
 import {pianoSettings} from "./PianoSettings";
+import {SoundDialog} from "./SoundDialog";
 import {clearPianoMidiHandler, PianoMidiHandler, setPianoMidiHandler} from "./PianoMidiInput";
 
 export type NoteCapture = (note: number, on: boolean) => void;
@@ -230,6 +231,7 @@ type PianoModule = 'play' | 'record' | 'loop' | 'auto';
 
 interface PianoPanelState {
     module: PianoModule;
+    soundOpen?: boolean;
     pressedBaseNotes: Set<number>;
     layout: KeyboardLayout;
     transpose: number;
@@ -1674,6 +1676,14 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 >
                     {tr('All notes off')}
                 </button>
+                <button
+                    type={'button'}
+                    className={'btn btn-secondary btn-sm'}
+                    onClick={() => this.setState({soundOpen: true})}
+                >
+                    {tr('Sound')}
+                </button>
+                {this.state.soundOpen && <SoundDialog close={() => this.setState({soundOpen: false})}/>}
             </div>
             <div className={'fx-tool-group'} role={'group'} aria-label={tr('Transpose')}>
                 {step('−12', tr('One octave down'), -OCTAVE_SEMITONES)}

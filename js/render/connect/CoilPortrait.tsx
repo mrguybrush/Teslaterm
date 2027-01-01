@@ -543,7 +543,9 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
             target.height = height * scale;
             target.getContext('2d').scale(scale, scale);
         }
-        this.geometry = this.props.music ? measureForMusic(width, height) : measure(width, height);
+        // On the connect screen the canvas is wider than the place of the coil, so that sparks can reach out of it
+        this.geometry = this.props.music ?
+            measureForMusic(width, height) : measure(canvas.parentElement.offsetWidth, height);
         drawCoil(this.coil.getContext('2d'), this.geometry);
         // One settled discharge to start with; with reduced motion it is also the only one
         this.streamers = [];

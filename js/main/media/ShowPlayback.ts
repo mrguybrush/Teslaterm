@@ -5,6 +5,7 @@ import {ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {PlayerActivity} from "../../common/MediaTypes";
 import {readMidiOntimeLimits} from "../../common/MidiOntime";
 import {MidiSong, parseMidiSong} from "../../common/MidiSong";
+import {mergeTracks} from "../../common/ShowMerge";
 import {ShowPlayer} from "../../common/ShowPlayer";
 import {blockEnd, MidiBlock, Show, ShowPlayerState, ShowStartRequest} from "../../common/ShowTypes";
 import {getConnectionState, getOptionalUD3Connection} from "../connection/connection";
@@ -21,6 +22,8 @@ const CONFIG_TIMEOUT_MS = 1500;
 
 interface RunningShow {
     player: ShowPlayer;
+    // Replaces what the player gets when the show is changed
+    setShow: (show: Show) => void;
     coils: CoilID[];
     outputs: CoilShowOutput[];
 }
@@ -112,6 +115,8 @@ function findProblem(coil: CoilID): string | undefined {
     }
 }
 
+const toSong = (filename: string) => songs.get(filename);
+
 export async function startShow({coils, position, show}: ShowStartRequest) {
     stopShow();
     const count = ++startCount;
@@ -151,8 +156,19 @@ export async function startShow({coils, position, show}: ShowStartRequest) {
         showToast(tr('The bus is off, so there will be no sparks.'), ToastSeverity.info);
     }
     const outputs = coils.map((coil, i) => new CoilShowOutput(coil, limits[i].limits));
-    const player = new ShowPlayer(show, outputs, (filename) => songs.get(filename));
-    running = {coils, outputs, player};
+    let merged = mergeTracks(show, toSong);
+    if (merged.dropped) {
+        showToast(
+            tr('The coil can not combine normal operation with anything else. The upper track wins.'),
+            ToastSeverity.warning,
+        );
+    }
+    const player = new ShowPlayer(merged.show, outputs, (filename) => merged.getSong(filename));
+    const setShow = (changed: Show) => {
+        merged = mergeTracks(changed, toSong);
+        player.setShow(merged.show);
+    };
+    running = {coils, outputs, player, setShow};
     player.beforeTick = () => coils.every((coil) => findProblem(coil) === undefined);
     player.onChange = () => {
         if (player.state === 'stopped') {
@@ -194,7 +210,7 @@ export function seekShow(position: number) {
 export function updateRunningShow(show: Show) {
     if (running?.player.showID === show.id) {
         loadSongs(show);
-        running.player.setShow(show);
+        running.setShow(show);
     }
 }
 
