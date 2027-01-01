@@ -550,11 +550,13 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private attachListeners() {
         window.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('keyup', this.onKeyUp);
+        window.addEventListener('blur', this.onBlur);
     }
 
     private detachListeners() {
         window.removeEventListener('keydown', this.onKeyDown);
         window.removeEventListener('keyup', this.onKeyUp);
+        window.removeEventListener('blur', this.onBlur);
     }
 
     private releaseAll() {
@@ -701,19 +703,28 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         }
         const note = this.buildKeyMap().get(ev.key.toLowerCase());
         if (note !== undefined) {
+            this.keysDown.set(ev.code, note);
             this.press(note);
         }
     };
 
+    // What each held key started. By the time it is released it may stand for another note (AltGr, layout), and the
+    // focus may be in a text field: the note has to end all the same.
+    private readonly keysDown = new Map<string, number>();
+
     private readonly onKeyUp = (ev: KeyboardEvent) => {
-        if (isTypingTarget(ev.target)) {
-            return;
-        }
         this.setAltGrHeld(this.isAltGr(ev));
-        const note = this.buildKeyMap().get(ev.key.toLowerCase());
+        const note = this.keysDown.get(ev.code);
         if (note !== undefined) {
+            this.keysDown.delete(ev.code);
             this.release(note);
         }
+    };
+
+    // Whoever leaves the window does not get to hear about the keys being released
+    private readonly onBlur = () => {
+        this.keysDown.clear();
+        this.releaseAll();
     };
 
     // Notes from an external MIDI keyboard, see PianoMidiInput.

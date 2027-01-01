@@ -1,5 +1,5 @@
 import React from "react";
-import {ArrowBarLeft, ClipboardPlus, Trash, VolumeMuteFill, VolumeUpFill} from "react-bootstrap-icons";
+import {ArrowBarLeft, ClipboardPlus, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
 import {hasParameter, valueRange, valueToShare, visibleCurve} from "../../../common/ShowCurves";
@@ -13,6 +13,8 @@ import {
     ShowBlock,
     ShowTempo,
     ShowTrack,
+    isAudible,
+    Show,
 } from "../../../common/ShowTypes";
 import {ContextMenu} from "./ContextMenu";
 import {CurveLine} from "./CurveLine";
@@ -22,10 +24,11 @@ import {curveUnit, formatTime, songName} from "./ShowFormat";
 
 export interface ShowTimelineProps {
     tracks: ShowTrack[];
+    trackHeight: number;
     // The marked one, which recordings and pasted blocks go to
     active: number;
     activate: (track: number) => any;
-    mute: (track: number) => any;
+    toggle: (track: number, what: 'muted' | 'solo') => any;
     removeTrack: (track: number) => any;
     // Those of the marked track
     blocks: ShowBlock[];
@@ -206,7 +209,8 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                 >{this.renderLabels()}</div>
                 {tracks.map((track, index) => <div
                     key={track.id}
-                    className={'fx-show-track' + (index === active ? ' active' : '') + (track.muted ? ' muted' : '')}
+                    className={'fx-show-track' + (index === active ? ' active' : '') + (isAudible({tracks: this.props.tracks} as Show, track) ? '' : ' muted')}
+                    style={{flex: `0 0 ${this.props.trackHeight}px`}}
                     onPointerDownCapture={(ev) => {
                         this.pressing = true;
                         setTimeout(() => this.pressing = false);
@@ -294,9 +298,10 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         return <div className={'fx-show-track-head'} onPointerDown={(ev) => ev.stopPropagation()}>
             <button type={'button'} className={'name'} aria-pressed={index === this.props.active}
                 onClick={() => this.props.activate(index)}>{name}</button>
-            <button type={'button'} title={muteLabel} aria-label={muteLabel} onClick={() => this.props.mute(index)}>
-                {track.muted ? <VolumeMuteFill/> : <VolumeUpFill/>}
-            </button>
+            <button type={'button'} className={'mute'} aria-pressed={!!track.muted} title={muteLabel}
+                aria-label={muteLabel} onClick={() => this.props.toggle(index, 'muted')}>M</button>
+            <button type={'button'} className={'solo'} aria-pressed={!!track.solo} title={tr('Solo')}
+                aria-label={tr('Solo')} onClick={() => this.props.toggle(index, 'solo')}>S</button>
             {this.props.tracks.length > 1 && <button
                 type={'button'}
                 title={tr('Delete track')}

@@ -55,6 +55,7 @@ export interface ShowTrack {
     // Factor for the ontime of all blocks, 1 leaves them as they are
     power: number;
     muted?: boolean;
+    solo?: boolean;
 }
 
 /** Tempo of the show, which only matters for lining up blocks. */
@@ -89,6 +90,11 @@ export interface ShowStartRequest {
 
 export const MAX_BURST_MS = 1000;
 export const MAX_POWER = 2;
+
+/** As soon as one track is solo only those are heard. Mute goes before solo. */
+export function isAudible(show: Show, track: ShowTrack) {
+    return !track.muted && (track.solo || !show.tracks.some((other) => other.solo));
+}
 export const MAX_TRACKS = 8;
 export const MIN_BPS = 20;
 export const DEFAULT_TEMPO: ShowTempo = {beatsPerBar: 4, bpm: 120};
@@ -194,6 +200,7 @@ export function readShow(raw: any, id: string): Show {
             id: typeof track?.id === 'string' ? track.id : newID(),
             power: numberIn(track?.power, 0, MAX_POWER, 1),
             ...(track?.muted === true ? {muted: true} : {}),
+            ...(track?.solo === true ? {solo: true} : {}),
         };
     });
     return {

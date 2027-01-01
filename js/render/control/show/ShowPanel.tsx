@@ -1,10 +1,13 @@
 import React from "react";
+import ReactDOM from "react-dom";
 import {Button, Dropdown, Form, Modal} from "react-bootstrap";
 import {
     ArrowBarRight,
     ArrowClockwise,
     ArrowCounterclockwise,
     ArrowsAngleExpand,
+    ArrowsCollapse,
+    ArrowsExpand,
     BoxArrowInDown,
     BoxArrowUp,
     Clipboard,
@@ -121,9 +124,15 @@ let clipboard: ShowBlock[] = [];
 // Whether moving a block also moves everything to the right of it
 const ripple = new Remembered('flux-show-ripple', (stored) => stored === true);
 const gridStep = new Remembered('flux-show-grid', (stored) => GRID_STEPS.find((step) => step === stored) ?? 0);
+// In pixels, the height of each track
+const trackHeight = new Remembered('flux-show-track-height', (stored) =>
+    typeof stored === 'number' && stored >= MIN_TRACK && stored <= MAX_TRACK ? stored : 80);
 const histories = new Map<string, ShowHistory>();
 
 const SAVE_DELAY_MS = 400;
+const MIN_TRACK = 44;
+const MAX_TRACK = 200;
+const TRACK_STEP = 18;
 const COIL_UPDATE_MS = 100;
 const DEFAULT_BLOCK_SECONDS = 5;
 const MIN_SCALE = 0.5;
@@ -271,32 +280,17 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 />}
                 <div
                     className={'fx-show-timeline'}
-                    style={show.tracks.length > 1 ?
-                        // Room for the ruler and every track
-                        {maxHeight: 'none', minHeight: 30 + 66 * show.tracks.length} : undefined}
+                    // Shrinks and scrolls if there is not enough room
+                    style={{
+                        flex: `0 1 ${36 + trackHeight.value * show.tracks.length}px`,
+                        minHeight: 36 + trackHeight.value,
+                    }}
                 >
-                    <div className={'fx-show-power'}>
-                        <div title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}>
-                            <SimpleSlider
-                                title={tr('Power')}
-                                unit={'%'}
-                                value={Math.round(this.power * 100)}
-                                min={0}
-                                max={MAX_POWER * 100}
-                                setValue={(percent) => this.changeTrack({power: percent / 100}, 'power')}
-                                visuallyEnabled={true}
-                                disabled={false}
-                            />
-                        </div>
-                        {this.renderLineSelect()}
-                        <Button
-                            size={'sm'}
-                            variant={'secondary'}
-                            disabled={show.tracks.length >= MAX_TRACKS}
-                            onClick={() => this.addTrack()}
-                        ><PlusLg/> {tr('Track')}</Button>
-                    </div>
                     <div className={'fx-show-zoom'}>
+                        {this.button(tr('Lower tracks'), <ArrowsCollapse/>, () => this.resizeTracks(-TRACK_STEP),
+                            trackHeight.value <= MIN_TRACK)}
+                        {this.button(tr('Taller tracks'), <ArrowsExpand/>, () => this.resizeTracks(TRACK_STEP),
+                            trackHeight.value >= MAX_TRACK)}
                         {this.button(tr('Zoom out'), <ZoomOut/>, () => this.zoom(0.667))}
                         {this.button(tr('Zoom in (Ctrl+mouse wheel)'), <ZoomIn/>, () => this.zoom(1.5))}
                         {this.button(tr('See the whole show'), <ArrowsAngleExpand/>, () => this.fit())}
@@ -304,10 +298,11 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     <ShowTimeline
                         ref={this.timelineRef}
                         tracks={show.tracks}
+                        trackHeight={trackHeight.value}
                         active={this.trackIndex}
                         activate={(track) => this.activate(track)}
-                        mute={(track) => this.commit({...show, tracks: show.tracks.map(
-                            (other, i) => i === track ? {...other, muted: !other.muted} : other,
+                        toggle={(track, what) => this.commit({...show, tracks: show.tracks.map(
+                            (other, i) => i === track ? {...other, [what]: !other[what]} : other,
                         )})}
                         removeTrack={(track) => this.removeTrack(track)}
                         blocks={this.blocks}
@@ -329,6 +324,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         zoom={(factor) => this.zoom(factor)}
                     />
                 </div>
+                <Button
+                    size={'sm'}
+                    variant={'secondary'}
+                    className={'fx-show-add-track'}
+                    disabled={show.tracks.length >= MAX_TRACKS}
+                    onClick={() => this.addTrack()}
+                ><PlusLg/> {tr('Track')}</Button>
+                {this.renderPower()}
                 {this.state.unreadable && <p className={'fx-show-note'} role={'alert'}>
                     {tr('"{name}" could not be read and was not inserted.', {name: this.state.unreadable})}
                 </p>}
@@ -411,11 +414,111 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         }
     }
 
+    private resizeTracks(change: number) {
+        trackHeight.set(Math.min(MAX_TRACK, Math.max(MIN_TRACK, trackHeight.value + change)));
+        this.forceUpdate();
+    }
+
+    // Next to the other sliders, on the left
+    private renderPower() {
+        const slot = document.getElementById(`fx-show-power-slot-${this.props.coil}`);
+        return slot && ReactDOM.createPortal(
+            <div title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}>
+                <SimpleSlider
+                    title={tr('Show power')}
+                    unit={'%'}
+                    value={Math.round(this.power * 100)}
+                    min={0}
+                    max={MAX_POWER * 100}
+                    setValue={(percent) => this.changeTrack({power: percent / 100}, 'power')}
+                    visuallyEnabled={true}
+                    disabled={false}
+                />
+            </div>,
+            slot,
+        );
+    }
+
     private renderToolbar(show: Show) {
         const {outputToCoil, playback, shows} = this.state;
         const playing = playback === 'playing';
         return <div className={'fx-show-toolbar'}>
             <div className={'fx-show-group'}>
+                <Button size={'sm'} variant={'secondary'} onClick={() => this.addNormalBlock()}>
+                    <LightningCharge/> {tr('Normal operation')}
+                </Button>
+                <Button size={'sm'} variant={'secondary'} onClick={() => this.setState({dialog: {type: 'midi'}})}>
+                    <MusicNoteBeamed/> {tr('MIDI file')}
+                </Button>
+                <Button
+                    size={'sm'}
+                    variant={'secondary'}
+                    title={tr('Record MIDI (R)')}
+                    aria-expanded={this.state.recordBarOpen}
+                    onClick={() => this.setState({recordBarOpen: !this.state.recordBarOpen, recordMessage: undefined})}
+                >
+                    <span className={'fx-rec-dot'}/> {tr('Record')}
+                </Button>
+            </div>
+            <div className={'fx-show-group'}>
+                {this.button(
+                    tr('Undo (Ctrl+Z)'), <ArrowCounterclockwise/>, () => this.undo(), !this.history.canUndo,
+                )}
+                {this.button(tr('Redo (Ctrl+Y)'), <ArrowClockwise/>, () => this.redo(), !this.history.canRedo)}
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn small fx-show-ripple'}
+                    title={tr('Ripple move (V): moving a block also moves everything to the right of it')}
+                    aria-label={tr('Ripple move')}
+                    aria-pressed={ripple.value}
+                    onClick={() => this.toggleRipple()}
+                ><ArrowBarRight/></button>
+                <GridMenu
+                    step={gridStep.value}
+                    tempo={show.tempo ?? DEFAULT_TEMPO}
+                    songTempo={this.selectedTempo}
+                    setStep={(step) => {
+                        gridStep.set(step);
+                        this.forceUpdate();
+                    }}
+                    setTempo={(tempo) => this.commit({...show, tempo}, 'tempo')}
+                />
+            </div>
+            {this.renderLineSelect()}
+            <div className={'fx-show-group'}>
+                {this.button(tr('To the start (Home)'), <SkipStartFill/>, () => this.seek(0))}
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn fx-show-play'}
+                    title={playing ? tr('Pause (Space)') : tr('Play (Space)')}
+                    aria-label={playing ? tr('Pause') : tr('Play')}
+                    disabled={showLength(show) === 0}
+                    onClick={() => this.togglePlay()}
+                >{playing ? <PauseFill/> : <PlayFill/>}</button>
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn small fx-show-stop'}
+                    title={tr('Stop')}
+                    aria-label={tr('Stop')}
+                    disabled={playback === 'stopped' && !this.state.recording}
+                    onClick={() => this.state.recording ? this.stopRecording() : this.stop()}
+                ><StopFill/></button>
+                <span className={'fx-show-time'}>
+                    <span ref={this.timeRef}>0:00.0</span> / {formatTime(showLength(show), 1)}
+                </span>
+            </div>
+            <Form.Check
+                type={'switch'}
+                id={'show-output-to-coil'}
+                label={tr('Output to coil')}
+                checked={outputToCoil}
+                disabled={this.props.disabled}
+                onChange={(ev) => {
+                    this.stop();
+                    this.setState({outputToCoil: ev.target.checked});
+                }}
+            />
+            <div className={'fx-show-group fx-show-pick'}>
                 <Form.Select
                     size={'sm'}
                     aria-label={tr('Show')}
@@ -449,73 +552,6 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         </Dropdown.Item>
                     </Dropdown.Menu>
                 </Dropdown>
-            </div>
-            <div className={'fx-show-group'}>
-                {this.button(
-                    tr('Undo (Ctrl+Z)'), <ArrowCounterclockwise/>, () => this.undo(), !this.history.canUndo,
-                )}
-                {this.button(tr('Redo (Ctrl+Y)'), <ArrowClockwise/>, () => this.redo(), !this.history.canRedo)}
-                <button
-                    type={'button'}
-                    className={'fx-icon-btn small fx-show-ripple'}
-                    title={tr('Ripple move (R): moving a block also moves everything to the right of it')}
-                    aria-label={tr('Ripple move')}
-                    aria-pressed={ripple.value}
-                    onClick={() => this.toggleRipple()}
-                ><ArrowBarRight/></button>
-                <GridMenu
-                    step={gridStep.value}
-                    tempo={show.tempo ?? DEFAULT_TEMPO}
-                    songTempo={this.selectedTempo}
-                    setStep={(step) => {
-                        gridStep.set(step);
-                        this.forceUpdate();
-                    }}
-                    setTempo={(tempo) => this.commit({...show, tempo}, 'tempo')}
-                />
-            </div>
-            <Form.Check
-                type={'switch'}
-                id={'show-output-to-coil'}
-                label={tr('Output to coil')}
-                checked={outputToCoil}
-                disabled={this.props.disabled}
-                onChange={(ev) => {
-                    this.stop();
-                    this.setState({outputToCoil: ev.target.checked});
-                }}
-            />
-            <div className={'fx-show-group'}>
-                {this.button(tr('To the start (Home)'), <SkipStartFill/>, () => this.seek(0))}
-                <button
-                    type={'button'}
-                    className={'fx-icon-btn fx-show-play'}
-                    title={playing ? tr('Pause (Space)') : tr('Play (Space)')}
-                    aria-label={playing ? tr('Pause') : tr('Play')}
-                    disabled={showLength(show) === 0}
-                    onClick={() => this.togglePlay()}
-                >{playing ? <PauseFill/> : <PlayFill/>}</button>
-                {this.button(tr('Stop'), <StopFill/>, () => this.stop(), playback === 'stopped')}
-                <span className={'fx-show-time'}>
-                    <span ref={this.timeRef}>0:00.0</span> / {formatTime(showLength(show), 1)}
-                </span>
-            </div>
-            <div className={'fx-show-group'}>
-                <Button size={'sm'} variant={'secondary'} onClick={() => this.addNormalBlock()}>
-                    <LightningCharge/> {tr('Normal operation')}
-                </Button>
-                <Button size={'sm'} variant={'secondary'} onClick={() => this.setState({dialog: {type: 'midi'}})}>
-                    <MusicNoteBeamed/> {tr('MIDI file')}
-                </Button>
-                <Button
-                    size={'sm'}
-                    variant={'secondary'}
-                    title={tr('Record MIDI')}
-                    aria-expanded={this.state.recordBarOpen}
-                    onClick={() => this.setState({recordBarOpen: !this.state.recordBarOpen, recordMessage: undefined})}
-                >
-                    <span className={'fx-rec-dot'}/> {tr('Record')}
-                </Button>
             </div>
         </div>;
     }
@@ -1103,6 +1139,10 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
 
     // --- Recording ---
 
+    private startRecordingByKey() {
+        this.setState({recordBarOpen: true}, () => this.startRecording());
+    }
+
     private startRecording() {
         const cursor = roundTime(this.position);
         const {bpm, metronome} = this.state.recordSettings;
@@ -1171,15 +1211,15 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         const typing = target instanceof HTMLInputElement ?
             target.type !== 'range' :
             ['TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
-        if (typing || this.state.dialog || ev.defaultPrevented || !this.show) {
-            return;
-        }
+        // Ending a recording works wherever the focus is. All other keys play notes.
         if (this.recorder) {
-            // All other keys play notes
             if (ev.key === ' ' || ev.key === 'Escape') {
                 ev.preventDefault();
                 this.stopRecording();
             }
+            return;
+        }
+        if (typing || this.state.dialog || ev.defaultPrevented || !this.show) {
             return;
         }
         const control = ev.ctrlKey || ev.metaKey;
@@ -1206,7 +1246,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     'delete': () => this.remove(),
                     'escape': () => this.setState({selectedIDs: []}),
                     'home': () => this.seek(0),
-                    'r': () => this.toggleRipple(),
+                    'r': () => !ev.repeat && this.startRecordingByKey(),
+                    'v': () => this.toggleRipple(),
                     's': () => this.split(),
                     // tslint:disable-next-line:object-literal-sort-keys
                     'e': () => this.selectedTempo && this.editNotes(),

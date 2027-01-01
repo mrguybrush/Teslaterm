@@ -7,6 +7,7 @@ import {
     Magnet,
     PauseFill,
     PlayFill,
+    StopFill,
     SkipStartFill,
     Trash,
     ZoomIn,
@@ -211,6 +212,7 @@ export class NoteEditor extends React.Component<NoteEditorProps, NoteEditorState
                             aria-label={playing ? tr('Pause') : tr('Play')}
                             onClick={() => this.togglePlay()}
                         >{playing ? <PauseFill/> : <PlayFill/>}</button>
+                        {this.button(tr('Stop'), <StopFill/>, () => this.stopPlaying())}
                         <span className={'fx-show-time'}><span ref={this.timeRef}>0:00.0</span></span>
                     </div>
                     <div className={'fx-show-group'}>
@@ -493,6 +495,13 @@ export class NoteEditor extends React.Component<NoteEditorProps, NoteEditorState
             this.player.play(this.cursor >= this.song.duration - 0.01 ? 0 : this.cursor);
             this.animate();
         }
+    }
+
+    // Also silences what was played by clicking on notes and keys
+    private stopPlaying() {
+        this.player.stop();
+        this.synth.stopAll();
+        this.seek(0);
     }
 
     private seek(seconds: number) {

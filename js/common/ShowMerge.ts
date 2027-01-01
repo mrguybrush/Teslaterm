@@ -1,6 +1,6 @@
 import {getSetupAt, isNoteOff, isNoteOn, MidiSong, SongEvent, SongNote} from "./MidiSong";
 import {scaleOntimeCurve, valueRange} from "./ShowCurves";
-import {blockEnd, MidiBlock, roundTime, Show, ShowBlock} from "./ShowTypes";
+import {blockEnd, isAudible, MidiBlock, roundTime, Show, ShowBlock} from "./ShowTypes";
 import {GetSong} from "./ShowPlayer";
 
 // A coil can only do one thing at a time, so several tracks have to be made into one before they are played on it.
@@ -80,7 +80,7 @@ function mergeSongs(blocks: MidiBlock[], start: number, duration: number, getSon
 export function mergeTracks(show: Show, getSong: GetSong): MergedShow {
     const placed: Placed[] = [];
     show.tracks.forEach((track, index) => {
-        for (const block of track.muted ? [] : track.blocks) {
+        for (const block of isAudible(show, track) ? track.blocks : []) {
             if (block.type === 'normal' || getSong(block.filename) !== undefined) {
                 placed.push({block: withPower(block, track.power), track: index});
             }

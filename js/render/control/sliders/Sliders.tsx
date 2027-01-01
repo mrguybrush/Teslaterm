@@ -133,6 +133,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 onDischarge={coilIPC ? startDischarge : undefined}
             />
             <section className={'fx-card fx-params'} aria-label={tr('Parameters')}>
+                {coil !== undefined && <TrPwEditor coil={coil} disabled={this.props.disabled}/>}
             <OntimeSlider
                 max={this.state.maxOntime}
                 valueAbsolute={this.state.ontimeAbs}
@@ -186,7 +187,8 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 visuallyEnabled={trOn}
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
-                {coil !== undefined && <TrPwEditor coil={coil} disabled={this.props.disabled}/>}
+                {/* The show puts its power slider here */}
+                {coil !== undefined && <div id={`fx-show-power-slot-${coil}`}/>}
             </section>
         </aside>;
     }

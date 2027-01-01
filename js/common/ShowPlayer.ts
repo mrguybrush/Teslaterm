@@ -1,6 +1,6 @@
 import {getSetupAt, MidiSong} from "./MidiSong";
 import {blockAtTime, scaleOntimeCurve} from "./ShowCurves";
-import {blockEnd, MidiBlock, Show, ShowBlock, showLength, ShowPlaybackState, ShowTrack} from "./ShowTypes";
+import {blockEnd, MidiBlock, Show, ShowBlock, showLength, ShowPlaybackState, ShowTrack, isAudible} from "./ShowTypes";
 
 /** What the blocks of one track are played on: a coil, or the speakers of this computer. */
 export interface ShowOutput {
@@ -261,7 +261,7 @@ export class ShowPlayer {
 
     private audible(index: number) {
         const track = this.show.tracks[index];
-        return track?.muted ? undefined : track;
+        return track && isAudible(this.show, track) ? track : undefined;
     }
 
     private halt(state: ShowPlaybackState, position: number) {

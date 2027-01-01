@@ -440,6 +440,11 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Lower tracks': 'Spuren niedriger',
+    'Taller tracks': 'Spuren höher',
+    'Record MIDI (R)': 'MIDI aufnehmen (R)',
+    'Solo': 'Solo',
+    'Show power': 'Leistung Show',
     'Sound': 'Klang',
     'Sound on this PC': 'Klang am PC',
     'Bass': 'Bass',
@@ -759,7 +764,7 @@ export const GERMAN = {
     'Drag one of them to move them together.': 'Zieh einen davon, um alle gemeinsam zu verschieben.',
     'Delete blocks (Del)': 'Blöcke löschen (Entf)',
     'Ripple move': 'Alles rechts mitverschieben',
-    'Ripple move (R): moving a block also moves everything to the right of it': 'Alles rechts mitverschieben (R): Beim Verschieben eines Blocks rückt alles rechts davon mit',
+    'Ripple move (V): moving a block also moves everything to the right of it': 'Alles rechts mitverschieben (V): Beim Verschieben eines Blocks rückt alles rechts davon mit',
     'Ripple Delete': 'Ripple Delete',
     'Closes the gap: everything to the right of it moves left': 'Schließt die Lücke: Alles rechts davon rückt nach links',
     'There is no gap here that could be closed': 'Hier ist keine Lücke, die sich schließen lässt',

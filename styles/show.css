@@ -69,7 +69,9 @@
 .fx-show-count-in { color: var(--danger); font: 700 24px/1 var(--font-inst); }
 /* Only the recording itself can be controlled while it is running */
 .fx-show.recording > :not(.fx-show-record) { pointer-events: none; }
-.fx-show.recording .fx-show-toolbar, .fx-show.recording .fx-show-inspector { opacity: .5; }
+/* Except for the stop button */
+.fx-show.recording .fx-show-toolbar > :not(:has(.fx-show-stop)), .fx-show.recording .fx-show-toolbar :has(> .fx-show-stop) > :not(.fx-show-stop), .fx-show.recording .fx-show-inspector { opacity: .5; }
+.fx-show.recording .fx-show-stop { pointer-events: auto; color: #e0574e; }
 .fx-show-note { margin: 0; color: var(--ink-3); font-size: 14px; }
 .fx-show-empty { flex: 1 1 auto; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
 .fx-show-empty p { max-width: 34em; margin: 0; color: var(--ink-2); }
@@ -136,3 +138,19 @@
 .fx-show-track + .fx-show-track { border-top: 1px solid var(--line); }
 .fx-show-track-head { height: 18px; line-height: 16px; }
 .fx-show-track .fx-show-block { top: 20px; }
+.fx-show-toolbar .fx-show-pick { margin-left: auto; }
+.fx-show-toolbar .fx-show-line-select { display: flex; align-items: center; gap: 5px; margin: 0; white-space: nowrap; }
+.fx-show-toolbar .fx-show-line-select .form-select { width: auto; }
+.fx-show-toolbar .form-check { margin-right: 0; }
+.fx-show-add-track { align-self: flex-start; flex: 0 0 auto; }
+.fx-show-track-head .mute, .fx-show-track-head .solo { min-width: 17px; border-radius: 3px; font-weight: 700; }
+.fx-show-track-head .mute[aria-pressed=true] { background: #c9473f; color: #fff; }
+.fx-show-track-head .solo[aria-pressed=true] { background: #e3b63c; color: #14100a; }
+.fx-show-scroll { overflow: auto; }
+.fx-show-content { align-self: flex-start; min-height: 100%; }
+.fx-show-ruler { position: sticky; top: 0; z-index: 2; }
+.fx-show-track-head { z-index: 1; }
+.fx-show-timeline { max-height: none; }
+.fx-rail section > .fx-rail-block:first-child { padding-top: 0; border-top: 0; }
+/* Make room for the power slider of the show */
+.fx-rail section:has([id^=fx-show-power-slot]:not(:empty)) { gap: 8px; }
