@@ -38,6 +38,8 @@ export type ShowBlock = NormalBlock | MidiBlock;
 export interface ShowTrack {
     id: string;
     blocks: ShowBlock[];
+    // Factor for the ontime of all blocks, 1 leaves them as they are
+    power: number;
 }
 
 export interface Show {
@@ -64,6 +66,7 @@ export interface ShowStartRequest {
 }
 
 export const MAX_BURST_MS = 1000;
+export const MAX_POWER = 2;
 export const MIN_BPS = 20;
 export const MIN_BLOCK_SECONDS = 0.1;
 
@@ -134,12 +137,16 @@ export function readShow(raw: any, id: string): Show {
             block.start = Math.max(block.start, end);
             end = blockEnd(block);
         }
-        return {blocks, id: typeof track?.id === 'string' ? track.id : newID()};
+        return {
+            blocks,
+            id: typeof track?.id === 'string' ? track.id : newID(),
+            power: numberIn(track?.power, 0, MAX_POWER, 1),
+        };
     });
     return {
         id,
         name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name : id,
-        tracks: tracks.length > 0 ? tracks : [{blocks: [], id: newID()}],
+        tracks: tracks.length > 0 ? tracks : [{blocks: [], id: newID(), power: 1}],
         version: 1,
     };
 }

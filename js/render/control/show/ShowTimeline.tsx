@@ -10,6 +10,8 @@ export interface ShowTimelineProps {
     // Pixels per second
     scale: number;
     maxOntime: number;
+    // Of the whole track, see ShowTrack
+    power: number;
     getSong: (filename: string) => MidiSong | undefined;
     isMissing: (filename: string) => boolean;
     select: (id: string | undefined) => any;
@@ -225,9 +227,9 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
 
     // As high as the ontime, and with a gap wherever a burst pauses
     private renderPulses(block: NormalBlock) {
-        const {maxOntime, scale} = this.props;
+        const {maxOntime, power, scale} = this.props;
         const style: React.CSSProperties = {
-            height: `${Math.min(1, block.ontime / maxOntime) * 100}%`,
+            height: `${Math.min(1, block.ontime * power / maxOntime) * 100}%`,
             opacity: 0.3 + 0.7 * block.volume,
         };
         const period = (block.burstOn + block.burstOff) / 1000 * scale;
@@ -246,7 +248,10 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             className={'fx-show-notes'}
             viewBox={`${block.offset} 0 ${block.duration} 100`}
             preserveAspectRatio={'none'}
-            style={{opacity: 0.35 + 0.65 * block.volume * Math.min(1, block.ontime / this.props.maxOntime)}}
+            style={{
+                opacity: 0.35 + 0.65 * block.volume *
+                    Math.min(1, block.ontime * this.props.power / this.props.maxOntime),
+            }}
         ><path d={getNotePath(song)}/></svg>;
     }
 

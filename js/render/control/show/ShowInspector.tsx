@@ -9,6 +9,8 @@ import {TimeField} from "./TimeField";
 export interface ShowInspectorProps {
     block: ShowBlock;
     maxOntime: number;
+    // Of the whole track, see ShowTrack
+    power: number;
     maxBPS: number;
     canSplit: boolean;
     move: (start: number) => any;
@@ -21,10 +23,10 @@ export interface ShowInspectorProps {
 /** The values of the selected block. */
 export class ShowInspector extends React.Component<ShowInspectorProps> {
     public render() {
-        const {block, canSplit, change, duplicate, maxBPS, maxOntime, move, remove, split} = this.props;
+        const {block, canSplit, change, duplicate, maxBPS, maxOntime, move, power, remove, split} = this.props;
         const slider = (
             title: string, unit: string, value: number, min: number, max: number,
-            changes: (newValue: number) => Partial<ShowBlock>, note?: string,
+            changes: (newValue: number) => Partial<ShowBlock>, foot?: string,
         ) => <SimpleSlider
             title={title}
             unit={unit}
@@ -34,9 +36,12 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
             setValue={(newValue) => change(changes(newValue))}
             visuallyEnabled={true}
             disabled={false}
-        >{note}</SimpleSlider>;
+        >{foot}</SimpleSlider>;
         const tooHigh = block.ontime > maxOntime ?
             tr('This coil allows no more than {max} µs.', {max: maxOntime}) : undefined;
+        const note = tooHigh ?? (power !== 1 ? tr('{ontime} µs at {power} % power', {
+            ontime: Math.round(Math.min(maxOntime, block.ontime * power)), power: Math.round(power * 100),
+        }) : undefined);
         return <section className={'fx-show-inspector'} aria-label={tr('Selected block')}>
             <div className={'fx-show-inspector-head'}>
                 <b className={block.type}>{
@@ -63,9 +68,9 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                 {block.type === 'midi' ?
                     slider(
                         tr('Maximum ontime'), 'µs', block.ontime, 0, maxOntime, (ontime) => ({ontime}),
-                        tooHigh ?? tr('The lowest note gets this, higher ones sounding with it get less.'),
+                        note ?? tr('The lowest note gets this, higher ones sounding with it get less.'),
                     ) :
-                    slider(tr('Ontime'), 'µs', block.ontime, 0, maxOntime, (ontime) => ({ontime}), tooHigh)}
+                    slider(tr('Ontime'), 'µs', block.ontime, 0, maxOntime, (ontime) => ({ontime}), note)}
                 {block.type === 'normal' && slider(
                     tr('Frequency'), 'BPS', block.bps, MIN_BPS, maxBPS, (bps) => ({bps}),
                 )}

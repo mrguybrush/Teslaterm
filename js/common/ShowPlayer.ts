@@ -40,6 +40,30 @@ function continuesSeamlessly(before: ShowBlock, after: ShowBlock) {
     }
 }
 
+/** Applies the power of a track to its blocks. A block that did not change stays the same object. */
+class PowerScaler {
+    private readonly scaled = new WeakMap<ShowBlock, { power: number, block: ShowBlock }>();
+
+    public apply(show: Show): Show {
+        return {...show, tracks: show.tracks.map((track) => ({
+            ...track, blocks: track.blocks.map((block) => this.applyTo(block, track.power)),
+        }))};
+    }
+
+    private applyTo(block: ShowBlock, power: number): ShowBlock {
+        if (power === 1) {
+            return block;
+        }
+        const known = this.scaled.get(block);
+        if (known?.power === power) {
+            return known.block;
+        }
+        const scaled = {...block, ontime: block.ontime * power};
+        this.scaled.set(block, {block: scaled, power});
+        return scaled;
+    }
+}
+
 class TrackPlayer {
     private readonly output: ShowOutput;
     private readonly getSong: GetSong;
@@ -133,6 +157,7 @@ class TrackPlayer {
 /** Plays a show on any kind of output. The coil and the preview share this, so both always do the same. */
 export class ShowPlayer {
     private readonly tracks: TrackPlayer[];
+    private readonly scaler = new PowerScaler();
     private show: Show;
     private stateInt: ShowPlaybackState = 'stopped';
     // Position when playback was last started, and when that was
@@ -141,7 +166,7 @@ export class ShowPlayer {
     private timer?: ReturnType<typeof setInterval>;
 
     constructor(show: Show, outputs: ShowOutput[], getSong: GetSong) {
-        this.show = show;
+        this.show = this.scaler.apply(show);
         this.tracks = outputs.map((output) => new TrackPlayer(output, getSong));
     }
 
@@ -168,7 +193,7 @@ export class ShowPlayer {
 
     /** Also while playing: changes can be heard immediately. */
     public setShow(show: Show) {
-        this.show = show;
+        this.show = this.scaler.apply(show);
     }
 
     public play(from: number = this.basePosition) {
