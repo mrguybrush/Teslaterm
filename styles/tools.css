@@ -68,6 +68,9 @@
 .fx-piano-module p { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
 .fx-piano-module .fx-module-row p { margin: -2px 0 0 43px; }
 .fx-module-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.fx-piano-module .fx-midi-input { flex-wrap: nowrap; }
+.fx-piano-module .fx-midi-input .form-label { flex: none; margin: 0; }
+.fx-piano-module .fx-midi-input .form-select { flex: 0 1 200px; width: auto; min-width: 0; }
 .tt-piano-loop-layer { padding: 5px 6px 5px 12px; border-radius: var(--r-s); background: var(--copper-soft); }
 .tt-piano-loop-layer.muted { background: var(--raise); color: var(--ink-3); }
 .tt-piano-loop-layer small { margin-left: 6px; color: var(--ink-3); }

@@ -10,7 +10,9 @@ import {
     PhysicalMixerConfig,
     PhysicalMixerType
 } from "../../common/Options";
+import {resetPreferredMidiInput} from "../control/MidiInputPreference";
 import {TTComponent} from "../TTComponent";
+import {ConnectMidiSelect} from "./ConnectMidiSelect";
 import {FormHelper} from "./FormHelper";
 
 export interface AdvancedFormProps {
@@ -18,6 +20,8 @@ export interface AdvancedFormProps {
     setOptions: (newOptions: Partial<AdvancedOptions>) => any;
     connecting: boolean;
     keyPrefix?: string;
+    // With multiple coils, each one gets its own input once connected
+    showMidiSelect: boolean;
     showMixer: boolean;
 }
 
@@ -31,16 +35,27 @@ export class AdvancedOptionsForm extends TTComponent<AdvancedFormProps, {}> {
 
     public render() {
         return <div className={'fx-options'}>
-            {this.helper.makeSwitch(
-                tr('Allow direct MIDI input'),
-                this.props.currentOptions.enableMIDIInput,
-                (enableMIDIInput) => this.props.setOptions({enableMIDIInput}),
-                // tslint:disable-next-line:max-line-length
-                tr('Play the coil from a MIDI keyboard. Takes over all MIDI ports of this computer, which can disturb external interrupters.'),
-            )}
+            {this.buildMIDIInputConfig()}
             {this.buildNetSIDConfig()}
             {this.buildRTPMIDIConfig()}
             {this.props.showMixer && this.buildPhysicalMixerConfig()}
+        </div>;
+    }
+
+    private buildMIDIInputConfig(): React.ReactNode {
+        const enabled = this.props.currentOptions.enableMIDIInput;
+        const setEnabled = (enableMIDIInput: boolean) => this.props.setOptions({enableMIDIInput});
+        return <div>
+            {this.helper.makeSwitch(
+                tr('Allow direct MIDI input'),
+                enabled,
+                (newEnabled) => {
+                    resetPreferredMidiInput();
+                    setEnabled(newEnabled);
+                },
+                tr('Play the coil from a MIDI keyboard. Switches on by itself once a device is selected.'),
+            )}
+            {this.props.showMidiSelect && <ConnectMidiSelect enabled={enabled} setEnabled={setEnabled}/>}
         </div>;
     }
 

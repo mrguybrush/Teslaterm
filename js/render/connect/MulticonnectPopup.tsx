@@ -56,6 +56,7 @@ export class MulticonnectPopup extends TTComponent<MulticonnectProps, Multiconne
                         setOptions={this.props.setAdvanced}
                         connecting={false}
                         keyPrefix={'multiconnect-advanced'}
+                        showMidiSelect={false}
                         showMixer={true}
                     />
                 </div>

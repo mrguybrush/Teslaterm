@@ -9,7 +9,7 @@ import {TTComponent} from "../../TTComponent";
 import {CoilPhase, getCoilPhase} from "../CoilPhase";
 import {CoilState} from "../MainScreen";
 import {MenuBar} from "../menu/Menu";
-import {MidiSourceSelect} from "../sliders/MidiSourceSelect";
+import {MidiSourceSelect} from "../MidiSourceSelect";
 import {Sliders} from "../sliders/Sliders";
 import {Toasts, ToastsProps} from "../Toasts";
 import {Mixer} from "./mixer/Mixer";
@@ -64,12 +64,13 @@ export class CentralControlTab extends TTComponent<ControlTabProps, {}> {
                     setDarkMode={this.props.setDarkMode}
                 />
                 <div className={'fx-body central'}>
-                    <Sliders disabled={false} enableMIDI={false} phase={phase} level={{level: 'central-control'}}/>
+                    <Sliders disabled={false} phase={phase} level={{level: 'central-control'}}/>
                     <main className={'fx-central'}>
                         <TelemetryOverview coils={this.props.coils}/>
                         {this.props.config.advancedOptions.enableMIDIInput &&
                             <div className={'fx-card fx-central-midi'}>
                                 {this.props.coils.map((coil) => <MidiSourceSelect
+                                    className={'fx-rail-block'}
                                     coil={coil.id}
                                     label={tr(
                                         'MIDI input for {name}',

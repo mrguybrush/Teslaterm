@@ -11,13 +11,17 @@ import {CoilSynth} from "../audio/CoilSynth";
 import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
 import {RecordButton} from "../ui/RecordButton";
+import {MidiInputRouting} from "./MidiInputRouting";
+import {MidiSourceSelect} from "./MidiSourceSelect";
 import {PianoMidiRecorder} from "./PianoMidiRecorder";
-import {clearPianoNoteHandler, setPianoNoteHandler} from "./PianoMidiInput";
+import {clearPianoMidiHandler, PianoMidiHandler, setPianoMidiHandler} from "./PianoMidiInput";
 
 export interface PianoPanelProps {
     coil: CoilID;
     // Whether this is one of multiple connected coils.
     multicoil: boolean;
+    // Whether a MIDI input is used without having been picked by hand
+    midiEnabled: boolean;
     disabled: boolean;
     // Whether the keyboard listeners should be active at all - once turned on here, it keeps
     // working even after switching to a different bottom tab.
@@ -228,9 +232,8 @@ interface PianoPanelState {
     arpeggioEnabled: boolean;
     // Single tempo driving both slide duration and arpeggio note speed (one beat each).
     bpm: number;
-    // When on, keys play through this PC's speakers via a local synth instead of being sent to
-    // the coil - same idea and toggle as the MIDI playlist panel's preview mode.
-    previewMode: boolean;
+    // While off, everything is only heard on this PC
+    outputToCoil: boolean;
     // Alternative keyboard mapping for arpeggios: the A-G letter keys directly play the
     // same-named chord (key "C" -> C major/minor arpeggio) instead of following the normal piano
     // key layout - a "chord organ" style mapping for quickly jamming named chords.
@@ -368,8 +371,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private waitingForSavedRecording = false;
     private midiPlaybackTimeouts: Array<ReturnType<typeof setTimeout>> = [];
     // Every currently sounding voice and where it is sounding. A note has to be ended where it was
-    // started, which isn't necessarily where the preview toggle points to by then.
-    private readonly soundingVoices = new Map<string, { note: number, preview: boolean }>();
+    // started, which isn't necessarily the output selected by then.
+    private readonly soundingVoices = new Map<string, { note: number, onCoil: boolean }>();
     // Tracked live (not just at press time) so an already-running arpeggio switches between
     // major/minor as soon as AltGr is pressed or released, instead of only at the initial press.
     private altGrHeld = false;
@@ -402,6 +405,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     // synchronously right after a setState() call in the same event handler, where React's state
     // update hasn't been applied yet, so they need a value that's already up to date at that point.
     private loopStationEnabled = false;
+    // Held here, as the selection itself only exists while it is on screen
+    private midiInput?: MidiInputRouting;
     private recordStartTime?: number;
     private currentRecordingEvents: LoopEvent[] = [];
     private loopScheduleTimeouts: Array<ReturnType<typeof setTimeout>> = [];
@@ -440,7 +445,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             midiRecordStatus: '',
             midiRecording: false,
             newAutonomousPresetName: '',
-            previewMode: true,
+            outputToCoil: false,
             playingMidiRecording: false,
             pressedBaseNotes: new Set(),
             recordingBeat: false,
@@ -456,12 +461,15 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     }
 
     public componentDidMount() {
+        this.midiInput = MidiInputRouting.acquire(this.props.coil);
+        if (!this.props.multicoil) {
+            this.midiInput.setOnlyCoil(this.props.midiEnabled);
+        }
         if (this.props.active) {
             this.attachListeners();
         }
-        if (this.state.previewMode) {
-            this.synth.prewarm();
-        }
+        setPianoMidiHandler(this.props.coil, this.midiHandler);
+        this.synth.prewarm();
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved, (result) => {
             // With multiple coils there are multiple piano panels, only one of which was recording
             if (this.waitingForSavedRecording) {
@@ -473,12 +481,6 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 });
             }
         });
-        // Widen the pitch bend range once so slides can cover more than +-2 semitones.
-        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x65, 0x00));
-        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x64, 0x00));
-        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x06, BEND_RANGE_SEMITONES));
-        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x65, 0x7F));
-        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, controlChangeBytes(0x64, 0x7F));
     }
 
     public componentDidUpdate(prevProps: PianoPanelProps, prevState: PianoPanelState) {
@@ -490,14 +492,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 this.releaseAll();
             }
         }
-        // Pays the AudioContext startup cost as soon as preview mode turns on, instead of on
-        // whatever key happens to be pressed first - that first note would otherwise carry an
-        // extra, very noticeable delay while the audio hardware spins up.
-        if (!prevState.previewMode && this.state.previewMode) {
-            this.synth.prewarm();
-        }
-        if (prevState.previewMode !== this.state.previewMode) {
-            this.silenceOtherOutput();
+        if (prevState.outputToCoil !== this.state.outputToCoil) {
+            this.onOutputChanged();
         }
         // The metronome's interval is otherwise fixed at whatever BPM was current when it started.
         if (prevState.bpm !== this.state.bpm && this.state.metronomeEnabled) {
@@ -507,6 +503,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
 
     public componentWillUnmount() {
         super.componentWillUnmount();
+        this.midiInput.release();
+        clearPianoMidiHandler(this.props.coil, this.midiHandler);
         this.detachListeners();
         this.releaseAll();
         this.synth.stopAll();
@@ -526,13 +524,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     private attachListeners() {
         window.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('keyup', this.onKeyUp);
-        setPianoNoteHandler(this.props.coil, this.onExternalNote);
     }
 
     private detachListeners() {
         window.removeEventListener('keydown', this.onKeyDown);
         window.removeEventListener('keyup', this.onKeyUp);
-        clearPianoNoteHandler(this.props.coil, this.onExternalNote);
     }
 
     private releaseAll() {
@@ -541,10 +537,9 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         }
     }
 
-    // Routes note on/off/control messages either to the coil (default) or to the local synth,
-    // depending on the preview toggle - same idea as the MIDI playlist panel's preview mode.
+    // For everything but notes, which the local synth has no use for
     private sendMidi(bytes: Uint8Array) {
-        if (!this.state.previewMode) {
+        if (this.state.outputToCoil) {
             processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, bytes);
         }
     }
@@ -558,14 +553,14 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             this.midiRecorder?.recordNote(note, true);
         }
         const previous = this.soundingVoices.get(key);
-        if (previous && (previous.note !== note || previous.preview !== this.state.previewMode)) {
+        if (previous && (previous.note !== note || previous.onCoil !== this.state.outputToCoil)) {
             this.endVoice(key);
         }
-        this.soundingVoices.set(key, {note, preview: this.state.previewMode});
-        if (this.state.previewMode) {
-            this.synth.noteOn(key, note);
-        } else {
+        this.soundingVoices.set(key, {note, onCoil: this.state.outputToCoil});
+        if (this.state.outputToCoil) {
             processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, noteOnBytes(note));
+        } else {
+            this.synth.noteOn(key, note);
         }
     }
 
@@ -583,24 +578,33 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             return;
         }
         this.soundingVoices.delete(key);
-        if (voice.preview) {
-            this.synth.noteOff(key);
-        } else {
+        if (voice.onCoil) {
             processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, noteOffBytes(voice.note));
+        } else {
+            this.synth.noteOff(key);
         }
     }
 
-    // Called after switching between preview and coil: whatever is still sounding on the previous
-    // output ends immediately, rather than only once the key is released.
-    private silenceOtherOutput() {
+    // Whatever is still sounding on the previous output ends immediately, rather than only once the
+    // key is released.
+    private onOutputChanged() {
         for (const [key, voice] of [...this.soundingVoices]) {
-            if (voice.preview !== this.state.previewMode) {
+            if (voice.onCoil !== this.state.outputToCoil) {
                 this.endVoice(key);
             }
         }
-        if (this.state.previewMode) {
+        const send = (bytes: Uint8Array) => processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, bytes);
+        if (this.state.outputToCoil) {
+            // Widen the pitch bend range so slides can cover more than +-2 semitones.
+            send(controlChangeBytes(0x65, 0x00));
+            send(controlChangeBytes(0x64, 0x00));
+            send(controlChangeBytes(0x06, BEND_RANGE_SEMITONES));
+            send(controlChangeBytes(0x65, 0x7F));
+            send(controlChangeBytes(0x64, 0x7F));
+        } else {
+            this.midiInput.silenceCoil();
             // A slide in progress would otherwise leave the coil's pitch bent
-            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, pitchBendBytes(0));
+            send(pitchBendBytes(0));
         }
     }
 
@@ -666,9 +670,10 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             this.release(note);
             return true;
         }
-        // The piano always plays on all coils, but with multiple coils each MIDI keyboard is
-        // assigned to one specific coil. So only the preview may take over its notes there.
-        if (this.props.multicoil && !this.state.previewMode) {
+        // On this PC they always sound through the piano. On the coil only if the piano is active, and
+        // never with multiple coils: the piano plays on all of them, but each MIDI keyboard is
+        // assigned to a specific one.
+        if (this.state.outputToCoil && (this.props.multicoil || !this.props.active)) {
             this.midiRecorder?.recordNote(note, on);
             return false;
         }
@@ -678,11 +683,16 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         return true;
     };
 
-    // Preview mode never touches the coil, so it should keep working even while a coil connection
-    // is required for everything else (no connection, TR lock, etc.) - only actually sending to
-    // the coil needs to respect that lock.
+    private readonly midiHandler: PianoMidiHandler = {
+        isOutputToCoil: () => this.state.outputToCoil,
+        onNote: this.onExternalNote,
+    };
+
+    // Playing on this PC never touches the coil, so it should keep working even while a coil
+    // connection is required for everything else (no connection, TR lock, etc.) - only actually
+    // sending to the coil needs to respect that lock.
     private interactionBlocked(): boolean {
-        return !this.state.previewMode && this.props.disabled;
+        return this.state.outputToCoil && this.props.disabled;
     }
 
     private press(baseNote: number) {
@@ -815,7 +825,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             step++;
             const progress = Math.min(1, step / steps);
             this.sendMidi(pitchBendBytes(diff * progress));
-            if (this.state.previewMode) {
+            if (!this.state.outputToCoil) {
                 this.synth.setNoteFrequency('mono', fromNote + diff * progress);
             }
             if (progress >= 1) {
@@ -1107,7 +1117,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     }
 
     // Purely local (Web Audio) - deliberately calls the synth directly rather than going through
-    // sendMidi/playNote, so this never reaches the coil regardless of preview mode or connection
+    // sendMidi/playNote, so this never reaches the coil regardless of the output or connection
     // state, matching a click track that's only ever meant to be heard, not played by the coil.
     private playMetronomeClick() {
         if (this.state.metronomeSoundEnabled) {
@@ -1300,7 +1310,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             step++;
             const progress = Math.min(1, step / steps);
             this.sendMidi(pitchBendBytes(diff * progress));
-            if (this.state.previewMode) {
+            if (!this.state.outputToCoil) {
                 this.synth.setNoteFrequency('auto', fromNote + diff * progress);
             }
             if (progress >= 1) {
@@ -1591,11 +1601,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 />
                 <Form.Check
                     type={'switch'}
-                    id={'piano-preview-mode'}
-                    label={this.state.previewMode ? tr('Preview locally') : tr('Sending to the coil')}
-                    title={tr('When on, keys play through this PC\'s speakers instead of the coil.')}
-                    checked={this.state.previewMode}
-                    onChange={(ev) => this.setState({previewMode: ev.target.checked})}
+                    id={'piano-output-to-coil'}
+                    label={tr('Output to coil')}
+                    title={tr('Off: everything is only heard on this PC. On: notes go to the coil, including those of the MIDI keyboard.')}
+                    checked={this.state.outputToCoil}
+                    onChange={(ev) => this.setState({outputToCoil: ev.target.checked})}
                 />
             </div>
             <div className={'fx-tool-group'} role={'group'} aria-label={tr('Transpose')}>
@@ -1701,6 +1711,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
 
     private makePlaySection(): React.ReactNode {
         return <>
+            <MidiSourceSelect className={'fx-module-row'} label={tr('MIDI input')} coil={this.props.coil}/>
             <div className={'fx-module-row'}>
                 <div>
                     <Form.Check
@@ -1854,7 +1865,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     type={'button'}
                     id={'piano-midi-record-play'}
                     className={'btn btn-secondary btn-sm'}
-                    title={tr('Plays the last recording, locally or on the coil depending on the preview switch')}
+                    title={tr('Plays the last recording, on the coil or only on this PC depending on the output switch')}
                     disabled={recording || (!this.state.playingMidiRecording && this.interactionBlocked())}
                     onClick={() => this.state.playingMidiRecording ? this.stopMidiPlayback() : this.startMidiPlayback()}
                 >

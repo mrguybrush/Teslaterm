@@ -113,6 +113,9 @@ export class CommonMiscIPC {
             setLanguage(language);
             setUIConfig({language});
         });
+        this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setMidiInputEnabled, (enableMIDIInput) => {
+            setUIConfig({advancedOptions: {...getUIConfig().syncedConfig.advancedOptions, enableMIDIInput}});
+        });
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setRecordVideo, (recordVideo) => {
             setUIConfig({recordVideo});
         });

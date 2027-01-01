@@ -8,14 +8,12 @@ import {TTComponent} from "../../TTComponent";
 import {CoilPhase} from "../CoilPhase";
 import {PowerPanel} from "../PowerPanel";
 import {TabControlLevelBase} from "../SingleCoilTab";
-import {MidiSourceSelect} from "./MidiSourceSelect";
 import {OntimeSlider} from './OntimeSlider';
 import {SimpleSlider} from './SimpleSlider';
 import {TrPwEditor} from './TrPwEditor';
 
 export interface SlidersProps {
     disabled: boolean;
-    enableMIDI: boolean;
     phase: CoilPhase;
     level: TabControlLevelBase<{ coil: CoilID, ud3State: IUD3State }, {}>;
 }
@@ -187,11 +185,6 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 visuallyEnabled={trOn}
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
-                {this.props.enableMIDI && <MidiSourceSelect
-                    label={tr('MIDI input')}
-                    coil={coil}
-                    usePreferredInput={this.props.level.level === 'combined'}
-                />}
                 {coil !== undefined && <TrPwEditor coil={coil} disabled={this.props.disabled}/>}
             </section>
         </aside>;

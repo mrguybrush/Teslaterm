@@ -1,47 +1,81 @@
 import {CoilID} from "../../common/constants";
 
-// Lets an active Piano panel take over the notes of an external MIDI keyboard, so that they behave
-// exactly like computer keyboard input (local preview, transpose, arpeggio, ...).
+// Lets the piano panel take over the notes of an external MIDI keyboard, so that they behave exactly
+// like computer keyboard input (sound on this PC, transpose, arpeggio, ...).
 
-/** Returns false if the note should be sent directly to the coil instead. */
-export type PianoNoteHandler = (note: number, on: boolean) => boolean;
+export interface PianoMidiHandler {
+    /** Nothing at all may reach the coil while this is off */
+    isOutputToCoil: () => boolean;
+    /** Returns false if the note should be sent directly to the coil instead. */
+    onNote: (note: number, on: boolean) => boolean;
+}
 
-const handlers = new Map<CoilID, PianoNoteHandler>();
+const handlers = new Map<CoilID, PianoMidiHandler>();
 
-export function setPianoNoteHandler(coil: CoilID, handler: PianoNoteHandler) {
+export function setPianoMidiHandler(coil: CoilID, handler: PianoMidiHandler) {
     handlers.set(coil, handler);
 }
 
-export function clearPianoNoteHandler(coil: CoilID, handler: PianoNoteHandler) {
+export function clearPianoMidiHandler(coil: CoilID, handler: PianoMidiHandler) {
     if (handlers.get(coil) === handler) {
         handlers.delete(coil);
     }
 }
 
-/** Creates the message handler for one MIDI input assigned to the given coil. */
-export function makePianoMidiRouter(coil: CoilID, sendToCoil: (data: Uint8Array) => void) {
-    // Notes started directly on the coil also have to end there, even if the piano was activated
-    // in the meantime - otherwise they would keep sounding forever.
-    const directNotes = new Set<number>();
-    return (data: Uint8Array) => {
+/** Distributes the messages of the MIDI input assigned to the given coil. */
+export class PianoMidiRouter {
+    private readonly coil: CoilID;
+    private readonly sendToCoil: (data: Uint8Array) => void;
+    // Notes started directly on the coil also have to end there, even if the piano took over in the
+    // meantime - otherwise they would keep sounding forever.
+    private readonly directNotes = new Set<number>();
+    // Channels on which a pedal or the pitch bend may have been changed
+    private readonly changedChannels = new Set<number>();
+
+    constructor(coil: CoilID, sendToCoil: (data: Uint8Array) => void) {
+        this.coil = coil;
+        this.sendToCoil = sendToCoil;
+    }
+
+    public handle(data: Uint8Array) {
+        const handler = handlers.get(this.coil);
+        const outputToCoil = handler !== undefined && handler.isOutputToCoil();
         const command = data[0] >> 4;
+        const channel = data[0] & 0xF;
         if (command !== 0x8 && command !== 0x9) {
-            sendToCoil(data);
+            if (outputToCoil) {
+                this.changedChannels.add(channel);
+                this.sendToCoil(data);
+            }
             return;
         }
         const on = command === 0x9 && data[2] > 0;
-        const noteID = ((data[0] & 0xF) << 7) | data[1];
-        if (!on && directNotes.delete(noteID)) {
+        const noteID = (channel << 7) | data[1];
+        if (!on && this.directNotes.delete(noteID)) {
             // Only so that a running recording gets to know about it
-            handlers.get(coil)?.(data[1], false);
-            sendToCoil(data);
+            handler?.onNote(data[1], false);
+            this.sendToCoil(data);
             return;
         }
-        if (!handlers.get(coil)?.(data[1], on)) {
+        if (!handler?.onNote(data[1], on) && outputToCoil) {
             if (on) {
-                directNotes.add(noteID);
+                this.directNotes.add(noteID);
             }
-            sendToCoil(data);
+            this.sendToCoil(data);
         }
-    };
+    }
+
+    /** Ends everything this input is still doing on the coil */
+    public silenceCoil() {
+        for (const noteID of this.directNotes) {
+            this.sendToCoil(new Uint8Array([0x80 | (noteID >> 7), noteID & 0x7F, 0]));
+        }
+        for (const channel of this.changedChannels) {
+            // Sustain pedal up, pitch bend centred
+            this.sendToCoil(new Uint8Array([0xB0 | channel, 0x40, 0]));
+            this.sendToCoil(new Uint8Array([0xE0 | channel, 0, 0x40]));
+        }
+        this.directNotes.clear();
+        this.changedChannels.clear();
+    }
 }

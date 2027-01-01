@@ -13,7 +13,6 @@ import {processIPC} from "../ipc/IPCProvider";
 import {TTComponent} from "../TTComponent";
 import {AdvancedOptionsForm} from "./AdvancedOptionsForm";
 import {ConnectedDevices, DeviceInfo} from "./ConnectedDevices";
-import {ConnectMidiSelect} from "./ConnectMidiSelect";
 import {areOptionsValid, MergedConnectionOptions, toSingleOptions} from "./ConnectScreen";
 import {FormHelper} from "./FormHelper";
 
@@ -106,13 +105,13 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
                     type={'submit'}
                     disabled={!connecting && !areOptionsValid(currentOptions)}
                 >{connecting ? tr('Abort connection') : tr('Connect')}</button>
-                <ConnectMidiSelect enabled={currentAdvancedOptions.enableMIDIInput}/>
             </section>
             <section className={'fx-card'}>
                 <AdvancedOptionsForm
                     currentOptions={currentAdvancedOptions}
                     setOptions={this.props.setAdvancedOptions}
                     connecting={connecting}
+                    showMidiSelect={true}
                     showMixer={false}
                 />
             </section>
