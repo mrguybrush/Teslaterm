@@ -1,4 +1,5 @@
 import {getSetupAt, MidiSong} from "./MidiSong";
+import {blockAtTime, scaleOntimeCurve} from "./ShowCurves";
 import {blockEnd, MidiBlock, Show, ShowBlock, showLength, ShowPlaybackState, ShowTrack} from "./ShowTypes";
 
 /** What the blocks of one track are played on: a coil, or the speakers of this computer. */
@@ -23,6 +24,8 @@ export interface ShowOutput {
 export type GetSong = (filename: string) => MidiSong | undefined;
 
 const TICK_MS = 10;
+// How often a value that follows a curve is changed. The coil gets a command for every step.
+const CURVE_STEP_SECONDS = 0.04;
 const PREPARE_SECONDS = 0.1;
 const DIRECTLY_SECONDS = 0.2;
 
@@ -58,13 +61,40 @@ class PowerScaler {
         if (known?.power === power) {
             return known.block;
         }
-        const scaled = {...block, ontime: block.ontime * power};
+        const scaled = {
+            ...block, curves: scaleOntimeCurve(block.curves, power), ontime: block.ontime * power,
+        };
         this.scaled.set(block, {block: scaled, power});
         return scaled;
     }
 }
 
+/** Gives the output blocks without curves, whose values are right at the moment. */
+class CurveFollower {
+    private source?: ShowBlock;
+    private step = 0;
+    private result?: ShowBlock;
+
+    /** As long as no value changes this is always the same object. */
+    public follow(block: ShowBlock, position: number): ShowBlock {
+        if (!block.curves) {
+            return block;
+        }
+        const step = Math.floor((position - block.start) / CURVE_STEP_SECONDS);
+        if (this.source !== block || this.step !== step) {
+            const result = blockAtTime(block, step * CURVE_STEP_SECONDS);
+            if (this.source !== block || JSON.stringify(result) !== JSON.stringify(this.result)) {
+                this.result = result;
+            }
+            this.source = block;
+            this.step = step;
+        }
+        return this.result;
+    }
+}
+
 class TrackPlayer {
+    private readonly curves = new CurveFollower();
     private readonly output: ShowOutput;
     private readonly getSong: GetSong;
     private current?: ShowBlock;
@@ -78,7 +108,8 @@ class TrackPlayer {
     }
 
     public advance(track: ShowTrack | undefined, position: number) {
-        const block = this.blockAt(track, position);
+        const source = this.blockAt(track, position);
+        const block = source && this.curves.follow(source, position);
         if (this.current && !(block && continuesSeamlessly(this.current, block))) {
             this.leave(block ?? this.upcoming(track, position, DIRECTLY_SECONDS));
         }
@@ -141,7 +172,8 @@ class TrackPlayer {
     }
 
     private upcoming(track: ShowTrack | undefined, position: number, within: number) {
-        return this.find(track, (b) => b.start > position && b.start <= position + within);
+        const block = this.find(track, (b) => b.start > position && b.start <= position + within);
+        return block?.curves ? blockAtTime(block, 0) : block;
     }
 
     // Blocks whose file is missing or not loaded yet are treated as if they weren't there
@@ -218,7 +250,10 @@ export class ShowPlayer {
     }
 
     public seek(position: number) {
-        this.tracks.forEach((track, i) => track.leave(track.blockAt(this.show.tracks[i], position)));
+        this.tracks.forEach((track, i) => {
+            const next = track.blockAt(this.show.tracks[i], position);
+            track.leave(next && blockAtTime(next, position - next.start));
+        });
         this.basePosition = position;
         this.baseTime = performance.now();
         this.onChange();

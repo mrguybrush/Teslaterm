@@ -1,8 +1,19 @@
 import React from "react";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
-import {blockEnd, hasBursts, MidiBlock, NormalBlock, ShowBlock} from "../../../common/ShowTypes";
+import {hasParameter, valueRange, valueToShare, visibleCurve} from "../../../common/ShowCurves";
+import {
+    blockEnd,
+    CurveParameter,
+    hasBursts,
+    MidiBlock,
+    NormalBlock,
+    roundTime,
+    ShowBlock,
+} from "../../../common/ShowTypes";
+import {CurveLine} from "./CurveLine";
 import {changeBlock, moveBlock, snap, trimStart} from "./ShowEditing";
+import {curveUnit, formatTime, songName} from "./ShowFormat";
 
 export interface ShowTimelineProps {
     blocks: ShowBlock[];
@@ -10,6 +21,9 @@ export interface ShowTimelineProps {
     // Pixels per second
     scale: number;
     maxOntime: number;
+    maxBPS: number;
+    // The value whose line is shown in the blocks
+    line?: CurveParameter;
     // Of the whole track, see ShowTrack
     power: number;
     getSong: (filename: string) => MidiSong | undefined;
@@ -43,19 +57,14 @@ const MIN_LABEL_PX = 64;
 const LABEL_STEPS = [0.1, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800];
 const SNAP_PX = 8;
 const DRAG_THRESHOLD_PX = 3;
+// As in .fx-show-line
+const LINE_MARGIN_PX = 7;
 // Room after the last block to add more
 const TAIL_PX = 160;
 
-export function formatTime(seconds: number, decimals: number): string {
-    const factor = Math.pow(10, decimals);
-    const rounded = Math.round(Math.max(0, seconds) * factor);
-    const minutes = Math.floor(rounded / factor / 60);
-    const rest = (rounded / factor - minutes * 60).toFixed(decimals);
-    return minutes + ':' + rest.padStart(decimals > 0 ? decimals + 3 : 2, '0');
-}
-
-export function songName(filename: string) {
-    return filename.replace(/\.midi?$/i, '');
+function describeValue(block: ShowBlock, parameter: CurveParameter) {
+    const [min, max] = valueRange(block, parameter);
+    return `${min === max ? min : min + '–' + max} ${curveUnit(parameter)}`;
 }
 
 // Drawing a file with thousands of notes takes a while, and while dragging this would be needed for every frame
@@ -79,6 +88,7 @@ function getNotePath(song: MidiSong): string {
 export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelineState> {
     private readonly scrollRef = React.createRef<HTMLDivElement>();
     private readonly playheadRef = React.createRef<HTMLDivElement>();
+    private readonly lines = new Map<string, CurveLine>();
     private drag?: Drag;
     private dragCount = 0;
     private position = 0;
@@ -199,8 +209,8 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         const missing = block.type === 'midi' && isMissing(block.filename);
         const title = block.type === 'midi' ? songName(block.filename) : tr('Normal operation');
         const details = block.type === 'midi' ?
-            tr('up to {ontime} µs', {ontime: block.ontime}) :
-            `${block.ontime} µs, ${block.bps} BPS`;
+            tr('up to {ontime} µs', {ontime: valueRange(block, 'ontime')[1]}) :
+            `${describeValue(block, 'ontime')}, ${describeValue(block, 'bps')}`;
         const classes = ['fx-show-block', block.type];
         if (missing) {
             classes.push('missing');
@@ -215,9 +225,11 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             title={missing ? tr('This file is no longer in the MIDI archive') : `${title}\n${details}`}
             style={{left: block.start * scale, width: Math.max(4, block.duration * scale)}}
             onFocus={() => this.props.select(block.id)}
+            onDoubleClick={(ev) => this.lines.get(block.id)?.addPoint(ev.clientX, ev.clientY)}
             {...this.dragHandlers(block, 'all')}
         >
             {block.type === 'midi' ? this.renderNotes(block) : this.renderPulses(block)}
+            {this.renderLine(block)}
             <span className={'fx-show-block-title'}>{title}</span>
             <span className={'fx-show-block-details'}>{missing ? tr('File is missing') : details}</span>
             <i className={'fx-show-edge'} {...this.dragHandlers(block, 'start')}/>
@@ -225,15 +237,41 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         </div>;
     }
 
+    private renderLine(block: ShowBlock) {
+        const {line, maxBPS, maxOntime, scale} = this.props;
+        return line && hasParameter(block, line) && <CurveLine
+            key={line}
+            ref={(element) => element ? this.lines.set(block.id, element) : this.lines.delete(block.id)}
+            block={block}
+            parameter={line}
+            scale={scale}
+            maxOntime={maxOntime}
+            maxBPS={maxBPS}
+            select={() => this.props.select(block.id)}
+            change={(changes, key) => this.props.change(changeBlock(this.props.blocks, block.id, changes), key)}
+            snapTime={(time) => roundTime(snap(time, [this.position], SNAP_PX / scale))}
+        />;
+    }
+
     // As high as the ontime, and with a gap wherever a burst pauses
     private renderPulses(block: NormalBlock) {
         const {maxOntime, power, scale} = this.props;
-        const style: React.CSSProperties = {
-            height: `${Math.min(1, block.ontime * power / maxOntime) * 100}%`,
-            opacity: 0.3 + 0.7 * block.volume,
+        const style: React.CSSProperties = {opacity: 0.3 + 0.7 * valueRange(block, 'volume')[1]};
+        // The same distance to the edges as the line has
+        const heightOf = (ontime: number) => {
+            const share = valueToShare('ontime', ontime * power, 0, maxOntime);
+            return share === 0 ? '0px' : `(${share} * (100% - ${2 * LINE_MARGIN_PX}px) + ${LINE_MARGIN_PX}px)`;
         };
+        if (block.curves?.ontime) {
+            const corners = visibleCurve(block, 'ontime').map(({time, value}) =>
+                `${time / block.duration * 100}% calc(100% - ${heightOf(value)})`);
+            style.height = '100%';
+            style.clipPath = `polygon(0 100%, ${corners.join(', ')}, 100% 100%)`;
+        } else {
+            style.height = `calc(${heightOf(block.ontime)})`;
+        }
         const period = (block.burstOn + block.burstOff) / 1000 * scale;
-        if (hasBursts(block) && period >= 3) {
+        if (hasBursts(block) && !block.curves?.burstOn && !block.curves?.burstOff && period >= 3) {
             const on = block.burstOn / 1000 * scale;
             const mask = `repeating-linear-gradient(90deg, #000 0 ${on}px, transparent ${on}px ${period}px)`;
             style.maskImage = mask;
@@ -249,8 +287,8 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             viewBox={`${block.offset} 0 ${block.duration} 100`}
             preserveAspectRatio={'none'}
             style={{
-                opacity: 0.35 + 0.65 * block.volume *
-                    Math.min(1, block.ontime * this.props.power / this.props.maxOntime),
+                opacity: 0.35 + 0.65 * valueRange(block, 'volume')[1] *
+                    Math.min(1, valueRange(block, 'ontime')[1] * this.props.power / this.props.maxOntime),
             }}
         ><path d={getNotePath(song)}/></svg>;
     }

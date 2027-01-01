@@ -5,7 +5,7 @@ import {tr} from "../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {MidiLibraryEntry} from "../../../common/MidiPlaylistTypes";
 import {processIPC} from "../../ipc/IPCProvider";
-import {formatTime, songName} from "./ShowTimeline";
+import {formatTime, songName} from "./ShowFormat";
 
 export interface MidiPickerProps {
     library: MidiLibraryEntry[];

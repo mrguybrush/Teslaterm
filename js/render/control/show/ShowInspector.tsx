@@ -1,9 +1,11 @@
 import React from "react";
 import {Files, LayoutSplit, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
-import {MAX_BURST_MS, MIN_BPS, ShowBlock} from "../../../common/ShowTypes";
+import {baseValue, curveLimits, hasParameter, valueRange, withPoints} from "../../../common/ShowCurves";
+import {CurveParameter, ShowBlock} from "../../../common/ShowTypes";
 import {SimpleSlider} from "../sliders/SimpleSlider";
-import {songName} from "./ShowTimeline";
+import {CurveNote} from "./CurveLine";
+import {curveName, curveUnit, songName} from "./ShowFormat";
 import {TimeField} from "./TimeField";
 
 export interface ShowInspectorProps {
@@ -24,20 +26,33 @@ export interface ShowInspectorProps {
 export class ShowInspector extends React.Component<ShowInspectorProps> {
     public render() {
         const {block, canSplit, change, duplicate, maxBPS, maxOntime, move, power, remove, split} = this.props;
-        const slider = (
-            title: string, unit: string, value: number, min: number, max: number,
-            changes: (newValue: number) => Partial<ShowBlock>, foot?: string,
-        ) => <SimpleSlider
-            title={title}
-            unit={unit}
-            value={value}
-            min={min}
-            max={max}
-            setValue={(newValue) => change(changes(newValue))}
-            visuallyEnabled={true}
-            disabled={false}
-        >{foot}</SimpleSlider>;
-        const tooHigh = block.ontime > maxOntime ?
+        const slider = (parameter: CurveParameter, foot?: string) => {
+            const title = parameter === 'ontime' && block.type === 'midi' ?
+                tr('Maximum ontime') : curveName(parameter);
+            if (!hasParameter(block, parameter)) {
+                return undefined;
+            } else if (block.curves?.[parameter]) {
+                return <CurveNote
+                    block={block}
+                    parameter={parameter}
+                    title={title}
+                    clear={() => change(withPoints(block, parameter, []))}
+                />;
+            }
+            const factor = parameter === 'volume' ? 100 : 1;
+            const [min, max] = curveLimits(parameter, maxOntime, maxBPS);
+            return <SimpleSlider
+                title={title}
+                unit={curveUnit(parameter)}
+                value={Math.round(baseValue(block, parameter) * factor)}
+                min={min * factor}
+                max={max * factor}
+                setValue={(value) => change({[parameter]: value / factor} as Partial<ShowBlock>)}
+                visuallyEnabled={true}
+                disabled={false}
+            >{foot}</SimpleSlider>;
+        };
+        const tooHigh = valueRange(block, 'ontime')[1] > maxOntime ?
             tr('This coil allows no more than {max} µs.', {max: maxOntime}) : undefined;
         const note = tooHigh ?? (power !== 1 ? tr('{ontime} µs at {power} % power', {
             ontime: Math.round(Math.min(maxOntime, block.ontime * power)), power: Math.round(power * 100),
@@ -65,24 +80,12 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                 </div>
             </div>
             <div className={'fx-show-values'}>
-                {block.type === 'midi' ?
-                    slider(
-                        tr('Maximum ontime'), 'µs', block.ontime, 0, maxOntime, (ontime) => ({ontime}),
-                        note ?? tr('The lowest note gets this, higher ones sounding with it get less.'),
-                    ) :
-                    slider(tr('Ontime'), 'µs', block.ontime, 0, maxOntime, (ontime) => ({ontime}), note)}
-                {block.type === 'normal' && slider(
-                    tr('Frequency'), 'BPS', block.bps, MIN_BPS, maxBPS, (bps) => ({bps}),
-                )}
-                {slider(
-                    tr('Volume'), '%', Math.round(block.volume * 100), 0, 100, (volume) => ({volume: volume / 100}),
-                )}
-                {block.type === 'normal' && slider(
-                    tr('Burst on'), 'ms', block.burstOn, 0, MAX_BURST_MS, (burstOn) => ({burstOn}),
-                )}
-                {block.type === 'normal' && slider(
-                    tr('Burst off'), 'ms', block.burstOff, 0, MAX_BURST_MS, (burstOff) => ({burstOff}),
-                )}
+                {slider('ontime', note ?? (block.type === 'midi' ?
+                    tr('The lowest note gets this, higher ones sounding with it get less.') : undefined))}
+                {slider('bps')}
+                {slider('volume')}
+                {slider('burstOn')}
+                {slider('burstOff')}
             </div>
         </section>;
     }

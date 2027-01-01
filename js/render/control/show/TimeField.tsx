@@ -1,6 +1,6 @@
 import React from "react";
 import {tr} from "../../../common/i18n";
-import {formatTime} from "./ShowTimeline";
+import {formatTime} from "./ShowFormat";
 
 export interface TimeFieldProps {
     label: string;

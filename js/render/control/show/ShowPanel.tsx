@@ -1,9 +1,11 @@
 import React from "react";
-import {Button, Form, Modal} from "react-bootstrap";
+import {Button, Dropdown, Form, Modal} from "react-bootstrap";
 import {
     ArrowClockwise,
     ArrowCounterclockwise,
     ArrowsAngleExpand,
+    BoxArrowInDown,
+    BoxArrowUp,
     LightningCharge,
     MusicNoteBeamed,
     PauseFill,
@@ -11,7 +13,9 @@ import {
     PlayFill,
     PlusLg,
     SkipStartFill,
+    Stars,
     StopFill,
+    ThreeDots,
     Trash,
     ZoomIn,
     ZoomOut,
@@ -25,6 +29,7 @@ import {MidiSong, parseMidiSong} from "../../../common/MidiSong";
 import {ShowPlayer} from "../../../common/ShowPlayer";
 import {
     blockEnd,
+    CurveParameter,
     MAX_POWER,
     newID,
     roundTime,
@@ -45,8 +50,9 @@ import {SimpleSlider} from "../sliders/SimpleSlider";
 import {MidiPicker} from "./MidiPicker";
 import {RecordBar, RecordSettings} from "./RecordBar";
 import {canSplit, changeBlock, insertBlock, moveBlock, ShowHistory, splitBlock} from "./ShowEditing";
+import {curveName, formatTime, songName} from "./ShowFormat";
 import {ShowInspector} from "./ShowInspector";
-import {formatTime, ShowTimeline, songName} from "./ShowTimeline";
+import {ShowTimeline} from "./ShowTimeline";
 
 export interface ShowPanelProps {
     coil: CoilID;
@@ -79,10 +85,13 @@ interface ShowPanelState {
     countIn?: number;
     recordMessage?: string;
     recordSettings: RecordSettings;
+    // The value whose line is shown in the blocks
+    line?: CurveParameter;
 }
 
 // The panel only exists while its tab is open. This is kept until the program is closed.
 let lastShowID: string | undefined;
+let lastLine: CurveParameter | undefined = 'ontime';
 let lastRecordSettings: RecordSettings = {bpm: 120, metronome: true};
 const histories = new Map<string, ShowHistory>();
 
@@ -91,6 +100,7 @@ const COIL_UPDATE_MS = 100;
 const DEFAULT_BLOCK_SECONDS = 5;
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 400;
+const LINES: CurveParameter[] = ['ontime', 'bps', 'volume', 'burstOn', 'burstOff'];
 const CHANNELS = IPC_CONSTANTS_TO_MAIN.show;
 
 /** Editor for shows: normal operation and MIDI files one after the other on a timeline. */
@@ -116,13 +126,18 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     constructor(props: ShowPanelProps) {
         super(props);
         this.state = {
-            cursor: 0, outputToCoil: false, playback: 'stopped', recordBarOpen: false,
+            cursor: 0, line: lastLine, outputToCoil: false, playback: 'stopped', recordBarOpen: false,
             recordSettings: lastRecordSettings, recording: false, scale: 40, sliders: props.getSliders(),
         };
     }
 
     public componentDidMount() {
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.shows, (shows) => this.onShows(shows));
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.imported, (show) => {
+            // It is stored already, so if this panel was just opened it may be in the list
+            const others = (this.state.shows ?? []).filter(({id}) => id !== show.id);
+            this.openShow(show.id, [...others, show]);
+        });
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.playerState, (state) => this.onCoilState(state));
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.library, (library) => this.setState({library}));
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.previewFile, ({bytes, filename}) => {
@@ -200,20 +215,20 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     close={() => this.setState({recordBarOpen: false, recordMessage: undefined})}
                 />}
                 <div className={'fx-show-timeline'}>
-                    <div
-                        className={'fx-show-power'}
-                        title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}
-                    >
-                        <SimpleSlider
-                            title={tr('Power')}
-                            unit={'%'}
-                            value={Math.round(this.power * 100)}
-                            min={0}
-                            max={MAX_POWER * 100}
-                            setValue={(percent) => this.changeTrack({power: percent / 100}, 'power')}
-                            visuallyEnabled={true}
-                            disabled={false}
-                        />
+                    <div className={'fx-show-power'}>
+                        <div title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}>
+                            <SimpleSlider
+                                title={tr('Power')}
+                                unit={'%'}
+                                value={Math.round(this.power * 100)}
+                                min={0}
+                                max={MAX_POWER * 100}
+                                setValue={(percent) => this.changeTrack({power: percent / 100}, 'power')}
+                                visuallyEnabled={true}
+                                disabled={false}
+                            />
+                        </div>
+                        {this.renderLineSelect()}
                     </div>
                     <div className={'fx-show-zoom'}>
                         {this.button(tr('Zoom out'), <ZoomOut/>, () => this.zoom(0.667))}
@@ -226,6 +241,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         selectedID={this.state.selectedID}
                         scale={this.state.scale}
                         maxOntime={this.maxOntime}
+                        maxBPS={this.maxBPS}
+                        line={this.state.line}
                         power={this.power}
                         getSong={(filename) => this.songs.get(filename)}
                         isMissing={(filename) => this.isMissing(filename)}
@@ -243,7 +260,17 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 <p>{
                     tr('A show plays normal operation and MIDI files one after the other, exactly as you arrange them.')
                 }</p>
-                <Button onClick={() => this.createShow()}><PlusLg/> {tr('New show')}</Button>
+                <div className={'fx-show-empty-actions'}>
+                    <Button onClick={() => this.createShow()}><PlusLg/> {tr('New show')}</Button>
+                    <Button
+                        variant={'secondary'}
+                        onClick={() => processIPC.send(CHANNELS.loadExample, undefined)}
+                    ><Stars/> {tr('Example show')}</Button>
+                    <Button
+                        variant={'secondary'}
+                        onClick={() => processIPC.send(CHANNELS.importFile, undefined)}
+                    ><BoxArrowInDown/> {tr('Import show...')}</Button>
+                </div>
             </div>)}
             {this.renderDialog()}
         </div>;
@@ -276,6 +303,10 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
 
     private get maxOntime() {
         return this.state.sliders?.maxOntime || 400;
+    }
+
+    private get maxBPS() {
+        return this.state.sliders?.maxBPS || 1000;
     }
 
     private get coilPlays() {
@@ -311,6 +342,26 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     dialog: {name: show.name, type: 'rename'},
                 }))}
                 {this.button(tr('Delete show'), <Trash/>, () => this.setState({dialog: {type: 'delete'}}))}
+                <Dropdown>
+                    <Dropdown.Toggle
+                        as={'button'}
+                        className={'fx-icon-btn small fx-show-files-toggle'}
+                        title={tr('Import and export')}
+                        aria-label={tr('Import and export')}
+                    ><ThreeDots/></Dropdown.Toggle>
+                    <Dropdown.Menu popperConfig={{strategy: 'fixed'}} renderOnMount={true}>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.importFile, undefined)}>
+                            <BoxArrowInDown/> {tr('Import show...')}
+                        </Dropdown.Item>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.exportFile, show)}>
+                            <BoxArrowUp/> {tr('Export show...')}
+                        </Dropdown.Item>
+                        <Dropdown.Divider/>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, undefined)}>
+                            <Stars/> {tr('Example show')}
+                        </Dropdown.Item>
+                    </Dropdown.Menu>
+                </Dropdown>
             </div>
             <div className={'fx-show-group'}>
                 {this.button(
@@ -375,11 +426,34 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         >{icon}</button>;
     }
 
+    private renderLineSelect() {
+        return <label
+            className={'fx-show-line-select'}
+            title={tr('Shows a line in the blocks that changes this value over time. Double-click adds a point.')}
+        >
+            <span>{tr('Rubber band')}</span>
+            <Form.Select
+                size={'sm'}
+                value={this.state.line ?? ''}
+                onChange={(ev) => {
+                    lastLine = LINES.find((line) => line === ev.target.value);
+                    this.setState({line: lastLine});
+                }}
+            >
+                {LINES.map((line) => <option key={line} value={line}>{curveName(line)}</option>)}
+                <option value={''}>{tr('Off|rubber band')}</option>
+            </Form.Select>
+        </label>;
+    }
+
     private renderInspector() {
         const block = this.selected;
         if (!block) {
             return this.blocks.length > 0 && <p className={'fx-show-note'}>
                 {tr('Click a block to change its values. Drag it to move it, drag its edges to change its length.')}
+                {this.state.line && ' ' + tr(
+                    'Double-click a block to add a point to its line, drag the point to let the value rise and fall.',
+                )}
             </p>;
         }
         return <ShowInspector
@@ -387,7 +461,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             block={block}
             maxOntime={this.maxOntime}
             power={this.power}
-            maxBPS={this.state.sliders?.maxBPS || 1000}
+            maxBPS={this.maxBPS}
             canSplit={canSplit(block, this.position)}
             move={(start) => this.changeBlocks(moveBlock(this.blocks, block.id, start))}
             change={(changes) => this.changeBlocks(

@@ -1,3 +1,4 @@
+import {shiftCurves} from "../../../common/ShowCurves";
 import {blockEnd, MIN_BLOCK_SECONDS, roundTime, Show, ShowBlock} from "../../../common/ShowTypes";
 
 // All functions leave the given blocks as they are and return changed copies.
@@ -61,7 +62,9 @@ export function trimStart(blocks: ShowBlock[], id: string, wantedStart: number):
         min = Math.max(min, block.start - block.offset);
     }
     const start = roundTime(Math.max(min, Math.min(end - MIN_BLOCK_SECONDS, wantedStart)));
-    const changed = {...block, duration: roundTime(end - start), start};
+    const changed = {
+        ...block, curves: shiftCurves(block.curves, block.start - start), duration: roundTime(end - start), start,
+    };
     if (changed.type === 'midi') {
         changed.offset = roundTime(Math.max(0, changed.offset + start - block.start));
     }
@@ -78,7 +81,13 @@ export function splitBlock(blocks: ShowBlock[], id: string, time: number, second
     for (const block of blocks) {
         if (block.id === id && canSplit(block, time)) {
             const at = roundTime(time);
-            const second = {...block, duration: roundTime(blockEnd(block) - at), id: secondID, start: at};
+            const second = {
+                ...block,
+                curves: shiftCurves(block.curves, block.start - at),
+                duration: roundTime(blockEnd(block) - at),
+                id: secondID,
+                start: at,
+            };
             if (second.type === 'midi') {
                 second.offset = roundTime(second.offset + at - block.start);
             }

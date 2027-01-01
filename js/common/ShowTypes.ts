@@ -1,5 +1,17 @@
 import {CoilID} from "./constants";
 
+/** The values of a block that can change over its time. */
+export type CurveParameter = 'ontime' | 'bps' | 'volume' | 'burstOn' | 'burstOff';
+
+export interface CurvePoint {
+    // In seconds from the start of the block. Can be outside of it if the block was shortened.
+    time: number;
+    value: number;
+}
+
+/** Sorted by time and never empty. In between the value goes straight from one point to the next. */
+export type ShowCurves = Partial<Record<CurveParameter, CurvePoint[]>>;
+
 interface ShowBlockBase {
     id: string;
     // Both in seconds
@@ -9,6 +21,8 @@ interface ShowBlockBase {
     ontime: number;
     // 0 to 1
     volume: number;
+    // A value with a curve follows it instead of being constant
+    curves?: ShowCurves;
 }
 
 /** Normal operation: the interrupter runs with fixed values, as with the sliders and "TR start". */
@@ -95,6 +109,30 @@ function numberIn(value: unknown, min: number, max: number, fallback: number): n
     return typeof value === 'number' && isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
+function readCurves(raw: any, limits: ShowCurveLimits): { curves?: ShowCurves } {
+    const curves: ShowCurves = {};
+    for (const parameter of Object.keys(limits) as CurveParameter[]) {
+        const [min, max] = limits[parameter];
+        const points = (Array.isArray(raw?.[parameter]) ? raw[parameter] : [])
+            .filter((point: any) => isFinite(point?.time) && isFinite(point?.value))
+            .map((point: any): CurvePoint => ({
+                time: roundTime(numberIn(point.time, -86400, 86400, 0)), value: numberIn(point.value, min, max, min),
+            }))
+            .sort((a: CurvePoint, b: CurvePoint) => a.time - b.time)
+            .filter((point: CurvePoint, i: number, all: CurvePoint[]) => i === 0 || point.time > all[i - 1].time);
+        if (points.length > 0) {
+            curves[parameter] = points;
+        }
+    }
+    return Object.keys(curves).length > 0 ? {curves} : {};
+}
+
+type ShowCurveLimits = Partial<Record<CurveParameter, [number, number]>>;
+const MIDI_CURVES: ShowCurveLimits = {ontime: [0, 10000], volume: [0, 1]};
+const NORMAL_CURVES: ShowCurveLimits = {
+    ...MIDI_CURVES, bps: [MIN_BPS, 10000], burstOff: [0, MAX_BURST_MS], burstOn: [0, MAX_BURST_MS],
+};
+
 function readBlock(raw: any): ShowBlock | undefined {
     const base = {
         duration: roundTime(numberIn(raw?.duration, MIN_BLOCK_SECONDS, 86400, 1)),
@@ -106,6 +144,7 @@ function readBlock(raw: any): ShowBlock | undefined {
     if (raw?.type === 'normal') {
         return {
             ...base,
+            ...readCurves(raw.curves, NORMAL_CURVES),
             bps: numberIn(raw.bps, MIN_BPS, 10000, MIN_BPS),
             burstOff: numberIn(raw.burstOff, 0, MAX_BURST_MS, 0),
             burstOn: numberIn(raw.burstOn, 0, MAX_BURST_MS, 0),
@@ -114,6 +153,7 @@ function readBlock(raw: any): ShowBlock | undefined {
     } else if (raw?.type === 'midi' && typeof raw.filename === 'string') {
         return {
             ...base,
+            ...readCurves(raw.curves, MIDI_CURVES),
             fileDuration: numberIn(raw.fileDuration, 0, 86400, base.duration),
             filename: raw.filename,
             offset: numberIn(raw.offset, 0, 86400, 0),
