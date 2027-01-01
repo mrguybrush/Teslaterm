@@ -2,6 +2,7 @@ import React from "react";
 import {ArrowBarLeft, ClipboardPlus, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
+import {songFor} from "../../../common/ShowTranspose";
 import {hasParameter, valueRange, valueToShare, visibleCurve} from "../../../common/ShowCurves";
 import {
     blockEnd,
@@ -55,6 +56,9 @@ export interface ShowTimelineProps {
     paste?: (time: number) => any;
     // Keeps the given time at the same place on screen
     zoom: (factor: number) => any;
+    // The audio tracks, shown below those of the coil, and where the last of them ends
+    audio?: React.ReactNode;
+    audioEnd?: number;
 }
 
 interface ShowTimelineState {
@@ -191,7 +195,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
 
     public render() {
         const {active, scale, tracks} = this.props;
-        const end = Math.max(0, ...tracks.map(({blocks}) => blocks.length > 0 ? blockEnd(blocks[blocks.length - 1]) : 0));
+        const end = Math.max(this.props.audioEnd ?? 0, ...tracks.map(({blocks}) => blocks.length > 0 ? blockEnd(blocks[blocks.length - 1]) : 0));
         const contentWidth = Math.max(this.state.width, end * scale + TAIL_PX);
         return <div
             className={'fx-show-scroll'}
@@ -244,6 +248,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                     </p>}
                     {index === active && this.renderBox()}
                 </div>)}
+                {this.props.audio}
                 <div className={'fx-show-playhead'} ref={this.playheadRef}/>
             </div>
             {this.renderMenu()}
@@ -450,7 +455,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
     }
 
     private renderNotes(block: MidiBlock) {
-        const song = this.props.getSong(block.filename);
+        const song = songFor(this.props.getSong(block.filename), block);
         return song && <svg
             className={'fx-show-notes'}
             viewBox={`${block.offset} 0 ${block.duration} 100`}

@@ -3,6 +3,8 @@ export interface SongEvent {
     time: number;
     // The MIDI message as it is sent to the coil
     data: number[];
+    // Which track of the file it is from, starting at 0
+    track?: number;
 }
 
 export interface SongNote {
@@ -12,6 +14,22 @@ export interface SongNote {
     channel: number;
     // 1 to 127
     velocity: number;
+    track?: number;
+}
+
+/** A track of the file, or one instrument of it if it has several channels */
+export type InstrumentName = 'piano' | 'guitar' | 'bass' | 'strings' | 'drums';
+export const INSTRUMENTS: InstrumentName[] = ['piano', 'guitar', 'bass', 'strings', 'drums'];
+
+export interface SongPart {
+    id: string;
+    name?: string;
+    // Both counted from 1, as they are shown
+    track: number;
+    channel: number;
+    notes: number;
+    // Closest to what the file asks for
+    instrument: InstrumentName;
 }
 
 /** A beat is always a quarter note. */
@@ -29,6 +47,7 @@ export interface MidiSong {
     // Ordered by time. Without any the tempo is 120 BPM.
     tempos: TempoChange[];
     beatsPerBar: number;
+    trackNames?: string[];
 }
 
 interface RawEvent {
@@ -38,6 +57,7 @@ interface RawEvent {
     // Microseconds per quarter note
     tempo?: number;
     beatsPerBar?: number;
+    track?: number;
 }
 
 const DEFAULT_TEMPO = 500000;
@@ -89,7 +109,7 @@ class Reader {
     }
 }
 
-function readTrack(reader: Reader, events: RawEvent[]): number {
+function readTrack(reader: Reader, events: RawEvent[], index: number, names: string[]): number {
     let tick = 0;
     let status = 0;
     while (!reader.done) {
@@ -106,6 +126,12 @@ function readTrack(reader: Reader, events: RawEvent[]): number {
                 const beatsPerBar = reader.byte() * 4 / Math.pow(2, reader.byte());
                 events.push({beatsPerBar, order: events.length, tick});
                 reader.position += 2;
+            } else if (type === 0x03 && !names[index]) {
+                let name = '';
+                for (let i = 0; i < length; ++i) {
+                    name += String.fromCharCode(reader.byte());
+                }
+                names[index] = name.trim();
             } else {
                 reader.position += length;
             }
@@ -121,7 +147,7 @@ function readTrack(reader: Reader, events: RawEvent[]): number {
             if (kind !== 0xc && kind !== 0xd) {
                 data.push(reader.byte() & 0x7f);
             }
-            events.push({data, order: events.length, tick});
+            events.push({data, order: events.length, tick, track: index});
         } else {
             throw new Error('MIDI event without status byte');
         }
@@ -145,7 +171,7 @@ function rank(event: RawEvent) {
 function collectNotes(events: SongEvent[], duration: number): SongNote[] {
     const notes: SongNote[] = [];
     const sounding = new Map<number, SongNote>();
-    for (const {data, time} of events) {
+    for (const {data, time, track} of events) {
         const key = (data[0] & 0xf) * 128 + data[1];
         if (isNoteOn(data) || isNoteOff(data)) {
             const last = sounding.get(key);
@@ -155,7 +181,7 @@ function collectNotes(events: SongEvent[], duration: number): SongNote[] {
             }
         }
         if (isNoteOn(data)) {
-            const note = {channel: data[0] & 0xf, end: duration, note: data[1], start: time, velocity: data[2]};
+            const note = {channel: data[0] & 0xf, end: duration, note: data[1], start: time, track, velocity: data[2]};
             sounding.set(key, note);
             notes.push(note);
         }
@@ -176,13 +202,15 @@ export function parseMidiSong(bytes: Uint8Array): MidiSong {
 
     const raw: RawEvent[] = [];
     let lastTick = 0;
+    const trackNames: string[] = [];
+    let trackIndex = 0;
     while (reader.end - reader.position >= 8) {
         const type = reader.uint(4);
         const length = reader.uint(4);
         const track = new Reader(bytes, reader.position, reader.position + length);
         if (type === 0x4d54726b) {
             try {
-                lastTick = Math.max(lastTick, readTrack(track, raw));
+                lastTick = Math.max(lastTick, readTrack(track, raw, trackIndex++, trackNames));
             } catch (e) {
                 // Damaged files still play up to the damage
                 console.warn('MIDI track is incomplete:', e);
@@ -203,7 +231,7 @@ export function parseMidiSong(bytes: Uint8Array): MidiSong {
         time += (event.tick - tick) * secondsPerTick;
         tick = event.tick;
         if (event.data) {
-            events.push({data: event.data, time});
+            events.push({data: event.data, time, track: event.track});
         } else if (event.tempo && !fixedRate) {
             secondsPerTick = event.tempo / 1e6 / (division || 480);
             tempos.push({secondsPerBeat: event.tempo / 1e6, time});
@@ -212,7 +240,46 @@ export function parseMidiSong(bytes: Uint8Array): MidiSong {
     const duration = time + (Math.max(lastTick, tick) - tick) * secondsPerTick;
     // Songs that change it in between are rare
     const beatsPerBar = raw.find((event) => event.beatsPerBar > 0)?.beatsPerBar ?? 4;
-    return {beatsPerBar, duration, events, notes: collectNotes(events, duration), tempos};
+    return {beatsPerBar, duration, events, notes: collectNotes(events, duration), tempos, trackNames};
+}
+
+export function partOf({channel, track}: { channel: number, track?: number }) {
+    return `${track ?? 0}:${channel}`;
+}
+
+// By the numbers of General MIDI
+function instrumentFor(song: MidiSong, {channel, track}: SongNote): InstrumentName {
+    if (channel === 9) {
+        return 'drums';
+    }
+    const change = song.events.find((event) => event.data[0] === 0xc0 + channel && (event.track ?? 0) === (track ?? 0))
+        ?? song.events.find((event) => event.data[0] === 0xc0 + channel);
+    // Without an instrument the name of the track is the best hint
+    const name = change ? '' : song.trackNames?.[track ?? 0] ?? '';
+    const named: Array<[RegExp, number]> = [[/bass/i, 32], [/guitar|gitarre/i, 24], [/string|violin|geige/i, 40]];
+    const program = change?.data[1] ?? named.find(([pattern]) => pattern.test(name))?.[1] ?? 0;
+    if (program >= 24 && program < 32) {
+        return 'guitar';
+    } else if (program >= 32 && program < 40) {
+        return 'bass';
+    } else if (program >= 40 && program < 56) {
+        return 'strings';
+    }
+    return 'piano';
+}
+
+/** Everything that has notes, in the order of the file */
+export function getSongParts(song: MidiSong): SongPart[] {
+    const parts = new Map<string, SongPart>();
+    for (const note of song.notes) {
+        const id = partOf(note);
+        if (!parts.has(id)) {
+            const track = note.track ?? 0;
+            parts.set(id, {channel: note.channel + 1, id, instrument: instrumentFor(song, note), name: song.trackNames?.[track], notes: 0, track: track + 1});
+        }
+        ++parts.get(id).notes;
+    }
+    return [...parts.values()].sort((a, b) => a.track - b.track || a.channel - b.channel);
 }
 
 /** The messages that set up the instruments as they are at the given time: programs, controllers and pitch bends. */

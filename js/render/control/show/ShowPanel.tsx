@@ -12,6 +12,7 @@ import {
     BoxArrowInDown,
     BoxArrowUp, CloudArrowDown,
     Clipboard,
+    FileEarmarkMusic,
     Files,
     LightningCharge,
     MusicNoteBeamed,
@@ -33,12 +34,14 @@ import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil, IPC_CONSTANTS_TO_RENDERER, ISliderState} from "../../../common/IPCConstantsToRenderer";
 import {TempoMap} from "../../../common/MidiEditing";
 import {MidiLibraryEntry} from "../../../common/MidiPlaylistTypes";
-import {MidiSong, parseMidiSong} from "../../../common/MidiSong";
+import {getSongParts, MidiSong, parseMidiSong} from "../../../common/MidiSong";
 import {ShowPlayer} from "../../../common/ShowPlayer";
 import {
     blockEnd,
+    AudioClip,
     CurveParameter,
     DEFAULT_TEMPO,
+    MIN_BLOCK_SECONDS,
     MAX_POWER,
     MAX_TRACKS,
     MidiBlock,
@@ -53,6 +56,8 @@ import {
     ShowTrack,
 } from "../../../common/ShowTypes";
 import {CoilSynth} from "../../audio/CoilSynth";
+import {followCoil, getAudio, onAudioLoaded, playAudio, stopAudio, stopFollowing} from "../../audio/ShowAudio";
+import {AudioInspector, AudioLanes, changeClip} from "./AudioLanes";
 import {ShowPreviewOutput} from "../../audio/ShowPreviewOutput";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
@@ -114,6 +119,8 @@ interface ShowPanelState {
     recordSettings: RecordSettings;
     // The value whose line is shown in the blocks
     line?: CurveParameter;
+    // Of an audio track, never together with blocks of a coil
+    selectedAudio?: string;
 }
 
 // The panel only exists while its tab is open. This is kept until the program is closed.
@@ -163,6 +170,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     private insertWhenLoaded?: string;
     private recorder?: PianoMidiRecorder;
     private waitingForRecording = false;
+    // Imported, but their length is not known yet
+    private readonly audioToPlace: string[] = [];
+    private stopWatchingAudio?: () => void;
     // The file that is being stored at the moment
     private edited?: { blockID: string, showID: string, bytes: Uint8Array };
     private readonly clicks = new CoilSynth();
@@ -227,6 +237,15 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 }
             }
         });
+        stopFollowing();
+        this.stopWatchingAudio = onAudioLoaded(() => {
+            this.placeAudio();
+            this.forceUpdate();
+        });
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.audioImported, (names) => {
+            this.audioToPlace.push(...names);
+            this.placeAudio();
+        });
         processIPC.send(CHANNELS.requestShows, undefined);
         processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.requestLibrary, undefined);
         window.addEventListener('keydown', this.onKeyDown);
@@ -256,6 +275,12 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         cancelAnimationFrame(this.animation);
         this.stopRecording();
         this.endPreview();
+        this.stopWatchingAudio?.();
+        if (this.coilPlays && this.show) {
+            followCoil(this.show, this.coilState, this.coilStateTime, (filename) => this.songs.get(filename));
+        } else {
+            stopAudio();
+        }
         this.save();
         if (this.coilTimer) {
             clearTimeout(this.coilTimer);
@@ -285,8 +310,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     className={'fx-show-timeline'}
                     // Shrinks and scrolls if there is not enough room
                     style={{
-                        flex: `0 1 ${36 + trackHeight.value * show.tracks.length}px`,
-                        minHeight: 36 + trackHeight.value,
+                        flex: `0 1 ${36 + trackHeight.value * (show.tracks.length + (show.audio?.length ?? 0))}px`,
+                        // An audio track is to be seen as well
+                        minHeight: 36 + trackHeight.value * (show.audio ? 2 : 1),
                     }}
                 >
                     <div className={'fx-show-zoom'}>
@@ -320,7 +346,19 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         power={this.power}
                         getSong={(filename) => this.songs.get(filename)}
                         isMissing={(filename) => this.isMissing(filename)}
-                        select={(selectedIDs) => this.setState({selectedIDs})}
+                        select={(selectedIDs) => this.setState({selectedAudio: undefined, selectedIDs})}
+                        audioEnd={Math.max(0, ...(show.audio ?? []).flatMap((track) => track.clips.map(blockEnd)))}
+                        audio={<AudioLanes
+                            tracks={show.audio ?? []}
+                            height={trackHeight.value}
+                            scale={this.state.scale}
+                            selectedID={this.state.selectedAudio}
+                            select={(selectedAudio) => this.setState({selectedAudio, selectedIDs: []})}
+                            change={(audio, key) => this.commit({...this.show, audio}, key, Infinity)}
+                            snapTimes={() => [0, this.position, ...this.show.tracks.flatMap(
+                                ({blocks}) => blocks.flatMap((block) => [block.start, blockEnd(block)]),
+                            )]}
+                        />}
                         seek={(time) => this.seek(roundTime(time))}
                         change={(blocks, key, track) => this.changeTrack({blocks}, key, Infinity, track)}
                         paste={clipboard.length > 0 ? (time) => this.paste(time) : undefined}
@@ -338,7 +376,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 {this.state.unreadable && <p className={'fx-show-note'} role={'alert'}>
                     {tr('"{name}" could not be read and was not inserted.', {name: this.state.unreadable})}
                 </p>}
-                {this.renderInspector()}
+                {this.selectedClip ? this.renderAudioInspector() : this.renderInspector()}
             </> : <div className={'fx-show-empty'}>
                 <p>{
                     tr('A show plays normal operation and MIDI files one after the other, exactly as you arrange them.')
@@ -461,6 +499,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     onClick={() => this.setState({recordBarOpen: !this.state.recordBarOpen, recordMessage: undefined})}
                 >
                     <span className={'fx-rec-dot'}/> {tr('Record')}
+                </Button>
+                <Button
+                    size={'sm'}
+                    variant={'secondary'}
+                    title={tr('Audio for the speakers of this PC, in a track of its own')}
+                    onClick={() => processIPC.send(CHANNELS.importAudio, undefined)}
+                >
+                    <FileEarmarkMusic/> {tr('Audio file')}
                 </Button>
             </div>
             <div className={'fx-show-group'}>
@@ -601,6 +647,73 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         </label>;
     }
 
+    private get selectedClip(): AudioClip | undefined {
+        return this.show?.audio?.flatMap((track) => track.clips).find(({id}) => id === this.state.selectedAudio);
+    }
+
+    private removeClip() {
+        const show = this.show;
+        this.commit({...show, audio: changeClip(show.audio, this.state.selectedAudio)});
+        this.setState({selectedAudio: undefined});
+    }
+
+    private renderAudioInspector() {
+        const show = this.show;
+        const clip = this.selectedClip;
+        const track = show.audio.find(({clips}) => clips.includes(clip));
+        return <AudioInspector
+            key={clip.id}
+            clip={clip}
+            move={(wanted) => {
+                const start = roundTime(Math.max(0, wanted));
+                const free = track.clips.every((other) => other === clip ||
+                    blockEnd(other) <= start || other.start >= roundTime(start + clip.duration));
+                if (free) {
+                    const audio = changeClip(show.audio, clip.id, {...clip, start});
+                    this.commit({...show, audio: audio.map((other) => (
+                        {...other, clips: [...other.clips].sort((a, b) => a.start - b.start)}))});
+                }
+            }}
+            change={(volume) => this.commit(
+                {...show, audio: changeClip(show.audio, clip.id, {...clip, volume})}, clip.id + 'volume',
+            )}
+            remove={() => this.removeClip()}
+        />;
+    }
+
+    // Each goes to the playhead, into the first audio track with room for it, or into a new one
+    private placeAudio() {
+        for (const filename of [...this.audioToPlace]) {
+            const data = getAudio(filename);
+            if (!data || !this.show) {
+                continue;
+            }
+            this.audioToPlace.splice(this.audioToPlace.indexOf(filename), 1);
+            if (!data.url) {
+                this.setState({unreadable: filename});
+                continue;
+            }
+            const start = roundTime(this.position);
+            const duration = roundTime(Math.max(MIN_BLOCK_SECONDS, data.duration));
+            const clip: AudioClip = {
+                duration, fileDuration: duration, filename, id: newID(), offset: 0, start, volume: 1,
+            };
+            const audio = [...this.show.audio ?? []];
+            const index = audio.findIndex(({clips}) => clips.every(
+                (other) => blockEnd(other) <= start || other.start >= roundTime(start + duration),
+            ));
+            if (index >= 0) {
+                audio[index] = {...audio[index], clips: [...audio[index].clips, clip].sort((a, b) => a.start - b.start)};
+            } else {
+                audio.push({clips: [clip], id: newID()});
+            }
+            // Not waiting for the state, the next file has to see this one
+            this.commit({...this.show, audio});
+            this.setState({selectedAudio: clip.id, selectedIDs: [], unreadable: undefined}, () => this.placeAudio());
+            return;
+        }
+    }
+
     private renderInspector() {
         const block = this.selected;
         const count = this.selection.length;
@@ -643,6 +756,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             copy={() => this.copy()}
             duplicate={() => this.duplicate()}
             remove={() => this.remove()}
+            parts={block.type === 'midi' && this.songs.has(block.filename) ?
+                getSongParts(this.songs.get(block.filename)) : undefined}
         />;
     }
 
@@ -734,6 +849,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.stop();
         this.save();
         lastShowID = showID;
+        stopAudio();
+        this.setState({selectedAudio: undefined});
         this.setState({activeTrack: 0, cursor: 0, selectedIDs: [], showID, shows});
     }
 
@@ -976,7 +1093,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.songs.set(filename, song);
         this.requestedSongs.add(filename);
         const fileDuration = Math.max(block.fileDuration, roundTime(song.duration));
-        const changes: Partial<MidiBlock> = {fileDuration, filename};
+        // The new file has its notes in other tracks than the old one
+        const changes: Partial<MidiBlock> = {fileDuration, filename, mutedParts: undefined};
         // Notes added at the end are to be heard, unless the block ended earlier on purpose
         if (block.offset + block.duration >= block.fileDuration - 0.002) {
             changes.duration = roundTime(fileDuration - block.offset);
@@ -1212,6 +1330,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         const playing = this.state.playback === 'playing' || this.recorder !== undefined;
         const position = this.position;
         this.timelineRef.current?.setPosition(position, playing);
+        playAudio(this.show, position, this.state.playback === 'playing', (filename) => this.songs.get(filename));
         if (this.timeRef.current) {
             this.timeRef.current.textContent = formatTime(position, 1);
         }
@@ -1256,8 +1375,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             } else {
                 return {
                     ' ': () => this.togglePlay(),
-                    'backspace': () => this.remove(),
-                    'delete': () => this.remove(),
+                    'backspace': () => this.selectedClip ? this.removeClip() : this.remove(),
+                    'delete': () => this.selectedClip ? this.removeClip() : this.remove(),
                     'escape': () => this.setState({selectedIDs: []}),
                     'home': () => this.seek(0),
                     'r': () => !ev.repeat && this.startRecordingByKey(),

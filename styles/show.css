@@ -154,3 +154,8 @@
 .fx-rail section > .fx-rail-block:first-child { padding-top: 0; border-top: 0; }
 /* Make room for the power slider of the show */
 .fx-rail section:has([id^=fx-show-power-slot]:not(:empty)) { gap: 8px; }
+
+/* Audio tracks: heard from the speakers, never on a coil */
+.fx-show-block.audio { --tone: #8f9dff; }
+.fx-show-wave { position: absolute; inset: 4px 0; width: 100%; height: calc(100% - 8px); fill: var(--tone); pointer-events: none; }
+.fx-show-inspector-head b.audio { color: #8f9dff; }

@@ -7,6 +7,7 @@ import {IPC_CONSTANTS_TO_RENDERER, ToastSeverity} from "../../common/IPCConstant
 import {Show} from "../../common/ShowTypes";
 import {forEachCoil} from "../connection/connection";
 import {mainWindow} from "../main_electron";
+import {AUDIO_EXTENSIONS, readAudio, saveAudio} from "../media/AudioLibrary";
 import {importShowFile, SHOW_FILE_EXTENSION, writeShowFile} from "../media/ShowFile";
 import {deleteShow, listShows, saveShow} from "../media/ShowLibrary";
 import {
@@ -55,6 +56,16 @@ export class ShowIPC {
             }
         });
         processIPC.onAsync(channels.fetchOnline, () => this.fetchOnline(true));
+        processIPC.onAsync(channels.importAudio, () => this.importAudio());
+        processIPC.on(channels.requestAudio, (filename) => {
+            let bytes: Buffer | undefined;
+            try {
+                bytes = readAudio(filename);
+            } catch (e) {
+                console.warn("Failed to read audio file", filename, e);
+            }
+            processIPC.send(IPC_CONSTANTS_TO_RENDERER.show.audioData, {bytes, filename});
+        });
         processIPC.on(channels.delete, (id) => this.tryFileAccess(() => deleteShow(id)));
         processIPC.on(channels.changed, (show) => updateRunningShow(show));
         processIPC.onAsync(channels.start, (request) => startShow(request));
@@ -101,6 +112,20 @@ export class ShowIPC {
                     tr('Looking for new shows failed: {error}', {error: String(e.message ?? e)}), ToastSeverity.error,
                 );
             }
+        }
+    }
+
+    private async importAudio() {
+        const result = await dialog.showOpenDialog(mainWindow, {
+            filters: [{extensions: AUDIO_EXTENSIONS, name: 'Audio'}],
+            properties: ["openFile", "multiSelections"],
+        });
+        const names: string[] = [];
+        for (const filePath of result.canceled ? [] : result.filePaths) {
+            this.tryFileAccess(() => names.push(saveAudio(path.basename(filePath), fs.readFileSync(filePath))));
+        }
+        if (names.length > 0) {
+            this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.show.audioImported, names);
         }
     }
 

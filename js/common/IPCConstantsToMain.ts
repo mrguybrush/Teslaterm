@@ -113,7 +113,9 @@ export const IPC_CONSTANTS_TO_MAIN = {
         delete: makeKey<string>('show-delete'),
         // Both ask for the file
         exportFile: makeKey<Show>('show-export-file'),
+        importAudio: makeKey<undefined>('show-import-audio'),
         importFile: makeKey<undefined>('show-import-file'),
+        requestAudio: makeKey<string>('show-request-audio'),
         fetchOnline: makeKey<undefined>('show-fetch-online'),
         // Its file name, see EXAMPLE_SHOWS
         loadExample: makeKey<string>('show-load-example'),

@@ -38,6 +38,7 @@ function songPosition(block: MidiBlock, position: number) {
 function continuesSeamlessly(before: ShowBlock, after: ShowBlock) {
     if (before.type === 'midi') {
         return after.type === 'midi' && before.filename === after.filename && before.transpose === after.transpose &&
+            String(before.mutedParts ?? '') === String(after.mutedParts ?? '') &&
             before.start - before.offset === after.start - after.offset;
     } else {
         return after.type === 'normal';

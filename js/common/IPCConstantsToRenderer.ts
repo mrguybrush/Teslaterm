@@ -67,6 +67,9 @@ export const IPC_CONSTANTS_TO_RENDERER = {
         // Already stored, and to be opened
         // Came in without being asked for, the open show stays
         added: makeKey<Show>('show-added'),
+        // The bytes are not set if the file is missing
+        audioData: makeKey<{ filename: string, bytes?: Uint8Array }>('show-audio-data'),
+        audioImported: makeKey<string[]>('show-audio-imported'),
         imported: makeKey<Show>('show-imported'),
         playerState: makeKey<ShowPlayerState>('show-player-state'),
         shows: makeKey<Show[]>('show-list'),

@@ -7,7 +7,7 @@ import {importShowFile} from "./ShowFile";
 // A branch of its own, so that a new show does not need a new version of the program
 const BASE = "https://raw.githubusercontent.com/mrguybrush/Teslaterm/flux-shows/";
 const TIMEOUT_MS = 20000;
-const MAX_LENGTH = 20 * 1024 * 1024;
+const MAX_LENGTH = 100 * 1024 * 1024;
 // Which version of which file was fetched. Not ending in .json, it would be taken for a show.
 const STATE_FILE = "shows/online-shows.state";
 

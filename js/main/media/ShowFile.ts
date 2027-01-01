@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import {parseMidiSong} from "../../common/MidiSong";
 import {newID, readShow, Show} from "../../common/ShowTypes";
+import {readAudio, saveAudio} from "./AudioLibrary";
 import {getMidiFilePath, saveRecordedMidi} from "./MidiLibrary";
 import {listShows, saveShow} from "./ShowLibrary";
 
@@ -16,6 +17,7 @@ interface ShowFile {
     show: Show;
     // By the name they have in the show, encoded as base64
     midiFiles: Record<string, string>;
+    audioFiles?: Record<string, string>;
 }
 
 /** Files that are not in the archive any more are left out. Their names are returned as well. */
@@ -34,7 +36,17 @@ export function writeShowFile(target: string, show: Show): string[] {
             }
         }
     }
-    const content: ShowFile = {format: FORMAT, midiFiles, show, version: VERSION};
+    const audioFiles: Record<string, string> = {};
+    for (const {clips} of show.audio ?? []) {
+        for (const {filename} of clips) {
+            try {
+                audioFiles[filename] ??= readAudio(filename).toString("base64");
+            } catch (e) {
+                missing.add(filename);
+            }
+        }
+    }
+    const content: ShowFile = {audioFiles, format: FORMAT, midiFiles, show, version: VERSION};
     fs.writeFileSync(target, JSON.stringify(content, null, 2));
     return [...missing];
 }
@@ -66,6 +78,20 @@ export function importShowFile(text: string): Show {
                 }
                 block.filename = newNames.get(block.filename);
             }
+        }
+    }
+    const audioNames = new Map<string, string>();
+    for (const {clips} of show.audio ?? []) {
+        for (const clip of clips) {
+            const encoded = raw.audioFiles?.[clip.filename];
+            if (typeof encoded === 'string' && !audioNames.has(clip.filename)) {
+                try {
+                    audioNames.set(clip.filename, saveAudio(clip.filename, Buffer.from(encoded, "base64")));
+                } catch (e) {
+                    console.warn("Failed to store audio of a show:", clip.filename, e);
+                }
+            }
+            clip.filename = audioNames.get(clip.filename) ?? clip.filename;
         }
     }
     saveShow(show);

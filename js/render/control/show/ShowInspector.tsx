@@ -1,7 +1,8 @@
 import React from "react";
-import {Button} from "react-bootstrap";
+import {Button, Dropdown, Form} from "react-bootstrap";
 import {Clipboard, Files, LayoutSplit, MusicNoteList, Trash} from "react-bootstrap-icons";
-import {tr} from "../../../common/i18n";
+import {TextKey, tr} from "../../../common/i18n";
+import {InstrumentName, INSTRUMENTS, SongPart} from "../../../common/MidiSong";
 import {baseValue, curveLimits, hasParameter, valueRange, withPoints} from "../../../common/ShowCurves";
 import {MAX_TRANSPOSE} from "../../../common/ShowTranspose";
 import {CurveParameter, MidiBlock, ShowBlock} from "../../../common/ShowTypes";
@@ -9,6 +10,10 @@ import {SimpleSlider} from "../sliders/SimpleSlider";
 import {CurveNote} from "./CurveLine";
 import {curveName, curveUnit, songName} from "./ShowFormat";
 import {TimeField} from "./TimeField";
+
+const SOUND_NAMES: Record<InstrumentName, TextKey> = {
+    bass: 'Bass', drums: 'Drums', guitar: 'Guitar', piano: 'Grand piano', strings: 'Strings',
+};
 
 export interface ShowInspectorProps {
     block: ShowBlock;
@@ -22,6 +27,8 @@ export interface ShowInspectorProps {
     split: () => any;
     // Not set as long as the file is not loaded
     editNotes?: () => any;
+    // Of the file of a MIDI block
+    parts?: SongPart[];
     copy: () => any;
     duplicate: () => any;
     remove: () => any;
@@ -84,6 +91,7 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                     disabled={!this.props.editNotes}
                     onClick={this.props.editNotes}
                 ><MusicNoteList/> {tr('Edit notes')}</Button>}
+                {block.type === 'midi' && this.props.parts?.length > 1 && this.partSelect(block)}
                 {block.type === 'midi' && <div className={'fx-show-group'} title={tr('Semitones, with Shift an octave')}>
                     <span style={{marginRight: 4}}>{tr('Transpose')}</span>
                     {this.transposeButton(block, -1)}
@@ -108,6 +116,52 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                 {slider('burstOff')}
             </div>
         </section>;
+    }
+
+    // Which tracks of the file get to the coil
+    private partSelect(block: MidiBlock) {
+        const {parts} = this.props;
+        const muted = block.mutedParts ?? [];
+        const active = parts.filter(({id}) => !muted.includes(id)).length;
+        const severalChannels = (track: number) => parts.filter((part) => part.track === track).length > 1;
+        return <Dropdown autoClose={'outside'}>
+            <Dropdown.Toggle size={'sm'} variant={'secondary'}>
+                {tr('Tracks for the coil: {active} of {count}', {active, count: parts.length})}
+            </Dropdown.Toggle>
+            <Dropdown.Menu popperConfig={{strategy: 'fixed'}} style={{maxHeight: '50vh', overflowY: 'auto'}}>
+                <div className={'mx-3 mb-1 text-nowrap small'}>
+                    {tr('Ticked: the coil. Otherwise: the speakers, with this sound.')}
+                </div>
+                {parts.map((part) => <div key={part.id} className={'d-flex align-items-center gap-3 mx-3 mb-1'}>
+                    <Form.Check
+                        id={'part-' + part.id}
+                        className={'text-nowrap flex-grow-1'}
+                        checked={!muted.includes(part.id)}
+                        label={[
+                            part.name || tr('Track {number}', {number: part.track}),
+                            severalChannels(part.track) ?
+                                tr('Channel {number}', {number: part.channel}) : undefined,
+                            tr('{count} notes', {count: part.notes}),
+                        ].filter((text) => text).join(' · ')}
+                        onChange={(ev) => this.props.change({mutedParts: ev.target.checked ?
+                            muted.filter((id) => id !== part.id) : [...muted, part.id]} as Partial<ShowBlock>)}
+                    />
+                    <Form.Select
+                        size={'sm'}
+                        style={{width: 'auto'}}
+                        aria-label={tr('Sound')}
+                        disabled={!muted.includes(part.id)}
+                        value={block.partSounds?.[part.id] ?? part.instrument}
+                        onChange={(ev) => this.props.change({partSounds: {
+                            ...block.partSounds, [part.id]: ev.target.value,
+                        }} as Partial<ShowBlock>)}
+                    >
+                        {INSTRUMENTS.map((name) => <option key={name} value={name}>{tr(SOUND_NAMES[name])}</option>)}
+                        <option value={'off'}>{tr('Silent')}</option>
+                    </Form.Select>
+                </div>)}
+            </Dropdown.Menu>
+        </Dropdown>;
     }
 
     private transposeButton(block: MidiBlock, direction: number) {

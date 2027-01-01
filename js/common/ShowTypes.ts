@@ -1,4 +1,5 @@
 import {CoilID} from "./constants";
+import {InstrumentName, INSTRUMENTS} from "./MidiSong";
 
 /** The values of a block that can change over its time. */
 export type CurveParameter = 'ontime' | 'bps' | 'volume' | 'burstOn' | 'burstOff';
@@ -43,6 +44,10 @@ export interface MidiBlock extends ShowBlockBase {
     fileDuration: number;
     // In semitones
     transpose?: number;
+    // Parts of the file which are not played, see getSongParts
+    mutedParts?: string[];
+    // What those sound like on the speakers, if not as the file asks for
+    partSounds?: Record<string, InstrumentName | 'off'>;
 }
 
 export type ShowBlock = NormalBlock | MidiBlock;
@@ -66,6 +71,27 @@ export interface ShowTempo {
     beatsPerBar: number;
 }
 
+/** A piece of an audio file, played on this computer and never on a coil */
+export interface AudioClip {
+    id: string;
+    // Name in the audio archive
+    filename: string;
+    // All in seconds, offset is where in the file it starts
+    start: number;
+    duration: number;
+    offset: number;
+    fileDuration: number;
+    // 0 to 1
+    volume: number;
+}
+
+export interface AudioTrack {
+    id: string;
+    // Sorted by their start, they do not overlap
+    clips: AudioClip[];
+    muted?: boolean;
+}
+
 export interface Show {
     version: 1;
     id: string;
@@ -73,6 +99,8 @@ export interface Show {
     tempo?: ShowTempo;
     // All of the same coil, played at the same time
     tracks: ShowTrack[];
+    // Apart from those, as nothing here ever gets to a coil
+    audio?: AudioTrack[];
 }
 
 export type ShowPlaybackState = 'stopped' | 'playing' | 'paused';
@@ -109,12 +137,16 @@ export function roundTime(seconds: number): number {
     return Math.round(seconds * 1000) / 1000;
 }
 
-export function blockEnd(block: ShowBlock): number {
+export function blockEnd(block: { start: number, duration: number }): number {
     return roundTime(block.start + block.duration);
 }
 
 export function showLength(show: Show): number {
-    return Math.max(0, ...show.tracks.map((track) => Math.max(0, ...track.blocks.map(blockEnd))));
+    return Math.max(
+        0,
+        ...show.tracks.map((track) => Math.max(0, ...track.blocks.map(blockEnd))),
+        ...(show.audio ?? []).map((track) => Math.max(0, ...track.clips.map(blockEnd))),
+    );
 }
 
 export function newID(): string {
@@ -177,6 +209,11 @@ function readBlock(raw: any): ShowBlock | undefined {
             fileDuration: numberIn(raw.fileDuration, 0, 86400, base.duration),
             filename: raw.filename,
             offset: numberIn(raw.offset, 0, 86400, 0),
+            ...(Array.isArray(raw.mutedParts) && raw.mutedParts.length > 0 ?
+                {mutedParts: raw.mutedParts.filter((part: unknown) => typeof part === 'string')} : {}),
+            ...(raw.partSounds && typeof raw.partSounds === 'object' ? {partSounds: Object.fromEntries(
+                Object.entries(raw.partSounds).filter(([, sound]) => sound === 'off' || INSTRUMENTS.includes(sound as any)),
+            ) as MidiBlock['partSounds']} : {}),
             ...(Number.isInteger(raw.transpose) && raw.transpose !== 0 ?
                 {transpose: Math.max(-24, Math.min(24, raw.transpose))} : {}),
             type: 'midi',
@@ -184,6 +221,33 @@ function readBlock(raw: any): ShowBlock | undefined {
     } else {
         return undefined;
     }
+}
+
+function readAudio(raw: any): AudioTrack[] {
+    return (Array.isArray(raw) ? raw : []).map((track: any): AudioTrack => {
+        let end = 0;
+        const clips = (Array.isArray(track?.clips) ? track.clips : [])
+            .filter((clip: any) => typeof clip?.filename === 'string')
+            .map((clip: any): AudioClip => ({
+                duration: roundTime(numberIn(clip.duration, MIN_BLOCK_SECONDS, 86400, 1)),
+                fileDuration: numberIn(clip.fileDuration, 0, 86400, 86400),
+                filename: clip.filename,
+                id: typeof clip.id === 'string' ? clip.id : newID(),
+                offset: numberIn(clip.offset, 0, 86400, 0),
+                start: roundTime(numberIn(clip.start, 0, 86400, 0)),
+                volume: numberIn(clip.volume, 0, 1, 1),
+            }))
+            .sort((a: AudioClip, b: AudioClip) => a.start - b.start);
+        for (const clip of clips) {
+            clip.start = Math.max(clip.start, end);
+            end = blockEnd(clip);
+        }
+        return {
+            clips,
+            id: typeof track?.id === 'string' ? track.id : newID(),
+            ...(track?.muted === true ? {muted: true} : {}),
+        };
+    }).filter((track) => track.clips.length > 0);
 }
 
 /** Reads a show from a file, which may have been edited by hand: afterward all values are within their limits. */
@@ -207,8 +271,10 @@ export function readShow(raw: any, id: string): Show {
             ...(track?.solo === true ? {solo: true} : {}),
         };
     });
+    const audio = readAudio(raw?.audio);
     return {
         id,
+        ...(audio.length > 0 ? {audio} : {}),
         name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name : id,
         ...(raw?.tempo ? {tempo: {
             beatsPerBar: numberIn(raw.tempo.beatsPerBar, 1, 32, DEFAULT_TEMPO.beatsPerBar),

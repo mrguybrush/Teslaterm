@@ -440,6 +440,18 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Ticked: the coil. Otherwise: the speakers, with this sound.': 'Angehakt: Spule. Sonst: Lautsprecher, mit diesem Klang.',
+    'Drums': 'Schlagzeug',
+    'Guitar': 'Gitarre',
+    'Grand piano': 'Klavier',
+    'Strings': 'Geigen',
+    'Silent': 'Stumm',
+    'Tracks for the coil: {active} of {count}': 'Spuren für die Spule: {active} von {count}',
+    'Audio file': 'MP3',
+    'Audio {number}': 'Audio {number}',
+    'Audio for the speakers of this PC, in a track of its own': 'Audio für die Lautsprecher dieses PCs, in einer eigenen Spur',
+    'Audio only plays on this PC, never on the coil.': 'Audio läuft nur an diesem PC, nie auf der Spule.',
+    'Volume of the speakers': 'Lautstärke Lautsprecher',
     'Look for new shows': 'Nach neuen Shows suchen',
     'New show: "{name}"': 'Neue Show: „{name}“',
     'There are no new shows.': 'Es gibt keine neuen Shows.',
