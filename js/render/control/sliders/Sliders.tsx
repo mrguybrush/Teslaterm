@@ -141,6 +141,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 relativeAllowed={!this.state.onlyMaxOntimeSettable}
                 visuallyEnabled={busOn}
                 disabled={this.props.disabled}
+                killed={udState?.killBitSet ?? false}
                 controllingRelative={this.state.controllingRelativeOntime}
                 setControllingRelative={b => this.setState({controllingRelativeOntime: b})}
                 level={this.props.level}

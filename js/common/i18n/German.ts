@@ -215,6 +215,7 @@ export const GERMAN = {
     // Sliders
     'Parameters': 'Parameter',
     'Ontime': 'Ontime',
+    'Down works at once, up only slowly while holding. Further away from the slider it gets finer.': 'Runter geht es sofort, hoch nur langsam, solange du festhältst. Je weiter die Maus über oder unter dem Regler ist, desto feiner wird er.',
     'Relative ontime': 'Relative Ontime',
     'Relative': 'Relativ',
     'Scales the ontime of every coil': 'Skaliert die Ontime aller Spulen',

@@ -3,6 +3,7 @@ import {tr} from "../../../common/i18n";
 import {TTComponent} from "../../TTComponent";
 import {fillStyle} from "../../ui/fill";
 import {NumberField} from "../../ui/NumberField";
+import {SafeRange} from "./SafeRange";
 
 interface SimpleSliderPropsBase {
     min: number;
@@ -22,6 +23,8 @@ export interface SimpleSliderPropsFixedTitle extends SimpleSliderPropsBase {
 export interface SimpleSliderProps extends SimpleSliderPropsBase {
     title: string;
     unit: string;
+    // Makes raising the value by accident impossible, see SafeRange. Then this tells if it may not rise at all.
+    safe?: { locked: boolean };
     children?: React.ReactNode;
 }
 
@@ -53,7 +56,16 @@ export class SimpleSlider extends TTComponent<SimpleSliderProps, {}> {
                 <NumberField label={title} value={value} min={min} max={max} disabled={disabled} onCommit={setValue}/>
                 <span className={'fx-param-unit'}>{unit}</span>
             </div>
-            <input
+            {this.props.safe ? <SafeRange
+                label={tr('{name} slider', {name: title})}
+                min={min}
+                max={max}
+                value={value}
+                setValue={setValue}
+                visuallyEnabled={visuallyEnabled}
+                disabled={disabled}
+                locked={this.props.safe.locked}
+            /> : <input
                 className={visuallyEnabled ? 'tt-slider' : 'tt-slider-gray'}
                 type={'range'}
                 aria-label={tr('{name} slider', {name: title})}
@@ -63,7 +75,7 @@ export class SimpleSlider extends TTComponent<SimpleSliderProps, {}> {
                 style={fillStyle(value, min, max)}
                 onChange={(e) => setValue(e.target.valueAsNumber)}
                 disabled={disabled}
-            />
+            />}
             {this.props.children && <div className={'fx-param-foot'}>{this.props.children}</div>}
         </div>;
     }

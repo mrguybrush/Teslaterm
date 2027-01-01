@@ -16,6 +16,7 @@ export interface OntimeSliderProps {
     visuallyEnabled: boolean;
     // Do not allow interaction with the slider; we don't have a connection to the UD3
     disabled: boolean;
+    killed: boolean;
     controllingRelative: boolean;
     setControllingRelative: (val: boolean) => any;
     level: TabControlLevel;
@@ -27,6 +28,9 @@ export class OntimeSlider extends TTComponent<OntimeSliderProps, {}> {
         const isCentral = level.level === 'central-control';
         const relative = isCentral || (level.level === 'combined' && controllingRelative);
         return <SimpleSlider
+            // The ranges are different, so nothing may be carried over from one to the other
+            key={relative ? 'relative' : 'absolute'}
+            safe={{locked: this.props.killed}}
             title={relative ? tr('Relative ontime') : tr('Ontime')}
             unit={relative ? '%' : 'µs'}
             min={0}

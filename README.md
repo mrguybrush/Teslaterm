@@ -49,6 +49,8 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
 - **Links** stehen Zustand (Offline, Standby, In Betrieb, Kill aktiv), Bus, TR, KILL und alle Regler. **F9** oder **Pause**
   löst KILL jederzeit aus, auch während in ein Feld getippt wird oder ein Dialog offen ist.
 - Die **Zahl neben jedem Regler** lässt sich anklicken und eintippen. Übernommen wird mit Enter, Esc verwirft.
+- Der **Ontime-Regler** springt nie nach oben: Hochziehen wirkt nur langsam und nur, solange du festhältst. Herunterziehen
+  oder ein Klick links vom Knopf wirkt sofort. Mit mehr Abstand der Maus zum Regler wird er feiner.
 - **Mitte oben** ist das Scope. Ein Klick auf einen Kanal blendet seine Kurve aus, die Pause-Taste friert das Bild ein.
 - **Mitte unten** sind die Werkzeuge (Terminal, MIDI-Playlist, Show, Piano, Equalizer, Flightsession, Frequenz,
   GDT, Debug). Die Höhe wird am Griff gezogen, Doppelklick setzt sie zurück.

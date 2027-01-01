@@ -402,3 +402,9 @@ code { color: var(--copper); font-family: var(--font-mono); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* --- Slider that only rises slowly. The small mark shows what it is rising to. --- */
+.fx-safe-range { position: relative; cursor: pointer; touch-action: none; }
+.fx-safe-range.disabled { cursor: not-allowed; }
+.fx-safe-range input { --t: var(--tt-slider-thumb-size); pointer-events: none; }
+.fx-safe-range-target { --t: var(--tt-slider-thumb-size); position: absolute; top: 50%; left: calc(var(--fill) * (100% - var(--t)) + var(--t) / 2); width: 2px; height: 18px; margin: -9px 0 0 -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }

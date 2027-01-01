@@ -107,6 +107,8 @@ export class CoilShowOutput implements ShowOutput {
         this.coil = coil;
         this.commands = new CommandQueue(coil);
         this.limits = limits;
+        // Values from the sliders are sent with a delay. One that is still waiting would replace the first of the show.
+        ipcs.sliders(coil).tick100();
         this.settingsBefore = ipcs.sliders(coil).getSettings();
         ipcs.sliders(coil).setOntimeHandler(() => this.sendOntime());
         if (getUD3State(coil).transientActive) {
