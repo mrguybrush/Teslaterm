@@ -22,7 +22,7 @@ export function insertBlock(others: ShowBlock[], block: ShowBlock, wantedStart: 
 }
 
 /** As insertBlock, but the blocks of the group keep their distances. Others can end up in the gaps between them. */
-function insertBlocks(others: ShowBlock[], group: ShowBlock[], wantedStart: number): ShowBlock[] {
+export function insertBlocks(others: ShowBlock[], group: ShowBlock[], wantedStart: number): ShowBlock[] {
     const start = findStart(others, wantedStart);
     const placed = shiftBlocks(group, start - group[0].start);
     let end = 0;

@@ -440,6 +440,9 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Whole track: Tesla coil or speakers': 'Ganze Spur: Teslaspule oder Lautsprecher',
+    'Speakers': 'Lautsprecher',
+    'Coil': 'Spule',
     'Ticked: the coil. Otherwise: the speakers, with this sound.': 'Angehakt: Spule. Sonst: Lautsprecher, mit diesem Klang.',
     'Drums': 'Schlagzeug',
     'Guitar': 'Gitarre',
@@ -634,7 +637,6 @@ export const GERMAN = {
     'No recorded sessions yet': 'Noch keine aufgenommenen Sessions',
     'Press Record at the top of the control screen to start one.': 'Ein Klick auf „Aufnehmen“ oben in der Steuerung startet eine.',
     'Start': 'Beginn',
-    'Coil': 'Spule',
     'Duration': 'Dauer',
     'Unnamed': 'Ohne Namen',
     'View': 'Ansehen',

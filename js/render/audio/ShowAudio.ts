@@ -105,7 +105,7 @@ function playInstruments(show: Show, getSong: GetSong, position: number) {
     playedUpTo = position;
     for (const track of show.tracks) {
         for (const block of isAudible(show, track) ? track.blocks : []) {
-            if (block.type !== 'midi' || !block.mutedParts?.length || position < block.start ||
+            if (block.type !== 'midi' || !(track.speakers || block.mutedParts?.length) || position < block.start ||
                 from >= blockEnd(block)) {
                 continue;
             }
@@ -122,7 +122,7 @@ function playInstruments(show: Show, getSong: GetSong, position: number) {
                 }
                 const part = partOf(note);
                 const sound = block.partSounds?.[part] ?? sounds.get(part);
-                if (block.mutedParts.includes(part) && sound !== 'off') {
+                if ((track.speakers || block.mutedParts.includes(part)) && sound !== 'off') {
                     const pitch = note.channel === 9 ? note.note : note.note + (block.transpose ?? 0);
                     const seconds = Math.min(note.end + shift, blockEnd(block)) - start;
                     synth.play(sound, pitch, block.volume * note.velocity / 127, seconds);

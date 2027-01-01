@@ -159,3 +159,5 @@
 .fx-show-block.audio { --tone: #8f9dff; }
 .fx-show-wave { position: absolute; inset: 4px 0; width: 100%; height: calc(100% - 8px); fill: var(--tone); pointer-events: none; }
 .fx-show-inspector-head b.audio { color: #8f9dff; }
+.fx-show-track.drop { background: color-mix(in srgb, var(--patina) 18%, transparent); }
+.fx-show-track-head .output { display: inline-flex; align-items: center; gap: 3px; border: 1px solid currentColor; border-radius: 3px; line-height: 14px; }

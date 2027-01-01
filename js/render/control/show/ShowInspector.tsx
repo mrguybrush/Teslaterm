@@ -29,6 +29,8 @@ export interface ShowInspectorProps {
     editNotes?: () => any;
     // Of the file of a MIDI block
     parts?: SongPart[];
+    // The whole track of the block is played by the speakers
+    speakers?: boolean;
     copy: () => any;
     duplicate: () => any;
     remove: () => any;
@@ -91,7 +93,7 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                     disabled={!this.props.editNotes}
                     onClick={this.props.editNotes}
                 ><MusicNoteList/> {tr('Edit notes')}</Button>}
-                {block.type === 'midi' && this.props.parts?.length > 1 && this.partSelect(block)}
+                {block.type === 'midi' && this.props.parts?.length > 0 && this.partSelect(block)}
                 {block.type === 'midi' && <div className={'fx-show-group'} title={tr('Semitones, with Shift an octave')}>
                     <span style={{marginRight: 4}}>{tr('Transpose')}</span>
                     {this.transposeButton(block, -1)}
@@ -121,7 +123,7 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
     // Which tracks of the file get to the coil
     private partSelect(block: MidiBlock) {
         const {parts} = this.props;
-        const muted = block.mutedParts ?? [];
+        const muted = this.props.speakers ? parts.map(({id}) => id) : block.mutedParts ?? [];
         const active = parts.filter(({id}) => !muted.includes(id)).length;
         const severalChannels = (track: number) => parts.filter((part) => part.track === track).length > 1;
         return <Dropdown autoClose={'outside'}>
@@ -137,6 +139,7 @@ export class ShowInspector extends React.Component<ShowInspectorProps> {
                         id={'part-' + part.id}
                         className={'text-nowrap flex-grow-1'}
                         checked={!muted.includes(part.id)}
+                        disabled={this.props.speakers}
                         label={[
                             part.name || tr('Track {number}', {number: part.track}),
                             severalChannels(part.track) ?

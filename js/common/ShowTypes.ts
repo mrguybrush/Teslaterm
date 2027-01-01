@@ -63,6 +63,8 @@ export interface ShowTrack {
     power: number;
     muted?: boolean;
     solo?: boolean;
+    // The whole track is played by the speakers with instrument sounds, never by the coil
+    speakers?: boolean;
 }
 
 /** Tempo of the show, which only matters for lining up blocks. */
@@ -269,6 +271,7 @@ export function readShow(raw: any, id: string): Show {
             power: numberIn(track?.power, 0, MAX_POWER, 1),
             ...(track?.muted === true ? {muted: true} : {}),
             ...(track?.solo === true ? {solo: true} : {}),
+            ...(track?.speakers === true ? {speakers: true} : {}),
         };
     });
     const audio = readAudio(raw?.audio);

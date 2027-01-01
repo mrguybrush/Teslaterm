@@ -73,7 +73,7 @@ import {
     canSplit,
     changeBlock,
     duplicateBlocks,
-    insertBlock,
+    insertBlock, insertBlocks,
     moveBlocks,
     pasteBlocks,
     rippleMove,
@@ -361,6 +361,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         />}
                         seek={(time) => this.seek(roundTime(time))}
                         change={(blocks, key, track) => this.changeTrack({blocks}, key, Infinity, track)}
+                        transfer={(from, to, ids, shift, key) => this.transfer(from, to, ids, shift, key)}
                         paste={clipboard.length > 0 ? (time) => this.paste(time) : undefined}
                         zoom={(factor) => this.zoom(factor)}
                     />
@@ -756,6 +757,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             copy={() => this.copy()}
             duplicate={() => this.duplicate()}
             remove={() => this.remove()}
+            speakers={!!this.show.tracks[this.trackIndex].speakers}
             parts={block.type === 'midi' && this.songs.has(block.filename) ?
                 getSongParts(this.songs.get(block.filename)) : undefined}
         />;
@@ -925,6 +927,19 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         const show = this.show;
         const tracks = show.tracks.map((track, i) => i === index ? {...track, ...changes} : track);
         this.commit({...show, tracks}, key, maxPause);
+    }
+
+    private transfer(from: number, to: number, ids: string[], shift: number, key: string) {
+        const show = this.show;
+        const group = show.tracks[from].blocks.filter(({id}) => ids.includes(id));
+        const start = Math.max(0, group[0].start + shift);
+        this.commit({...show, tracks: show.tracks.map((track, i) => {
+            if (i === from) {
+                return {...track, blocks: track.blocks.filter(({id}) => !ids.includes(id))};
+            }
+            return i === to ? {...track, blocks: insertBlocks(track.blocks, group, start)} : track;
+        })}, key, Infinity);
+        this.setState({activeTrack: to, selectedIDs: ids});
     }
 
     private activate(activeTrack: number) {

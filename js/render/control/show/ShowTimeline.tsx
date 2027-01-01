@@ -1,5 +1,5 @@
 import React from "react";
-import {ArrowBarLeft, ClipboardPlus, Trash} from "react-bootstrap-icons";
+import {ArrowBarLeft, ClipboardPlus, LightningCharge, Trash, VolumeUp} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
 import {songFor} from "../../../common/ShowTranspose";
@@ -29,7 +29,7 @@ export interface ShowTimelineProps {
     // The marked one, which recordings and pasted blocks go to
     active: number;
     activate: (track: number) => any;
-    toggle: (track: number, what: 'muted' | 'solo') => any;
+    toggle: (track: number, what: 'muted' | 'solo' | 'speakers') => any;
     removeTrack: (track: number) => any;
     // Those of the marked track
     blocks: ShowBlock[];
@@ -56,6 +56,8 @@ export interface ShowTimelineProps {
     paste?: (time: number) => any;
     // Keeps the given time at the same place on screen
     zoom: (factor: number) => any;
+    // Blocks dragged into another track, moved in time by the given seconds
+    transfer: (from: number, to: number, ids: string[], shift: number, key: string) => any;
     // The audio tracks, shown below those of the coil, and where the last of them ends
     audio?: React.ReactNode;
     audioEnd?: number;
@@ -67,6 +69,8 @@ interface ShowTimelineState {
     // Drawn with the mouse to select all blocks it touches
     box?: Box;
     menu?: { x: number, y: number, time: number, gap?: Gap, track: number };
+    // Where the dragged blocks would go, if that is not their own track
+    dropTrack?: number;
 }
 
 // Relative to the track, the first corner is where the drag started
@@ -89,6 +93,9 @@ interface Drag {
     key: string;
     track: number;
     startX: number;
+    startY: number;
+    // In seconds, if the blocks are over another track
+    shift?: number;
     moved: boolean;
 }
 
@@ -213,7 +220,9 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                 >{this.renderLabels()}</div>
                 {tracks.map((track, index) => <div
                     key={track.id}
-                    className={'fx-show-track' + (index === active ? ' active' : '') + (isAudible({tracks: this.props.tracks} as Show, track) ? '' : ' muted')}
+                    data-track={index}
+                    className={'fx-show-track' + (index === active ? ' active' : '') + (isAudible({tracks: this.props.tracks} as Show, track) ? '' : ' muted') +
+                        (index === this.state.dropTrack ? ' drop' : '')}
                     style={{flex: `0 0 ${this.props.trackHeight}px`}}
                     onPointerDownCapture={(ev) => {
                         this.pressing = true;
@@ -307,6 +316,10 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                 aria-label={muteLabel} onClick={() => this.props.toggle(index, 'muted')}>M</button>
             <button type={'button'} className={'solo'} aria-pressed={!!track.solo} title={tr('Solo')}
                 aria-label={tr('Solo')} onClick={() => this.props.toggle(index, 'solo')}>S</button>
+            <button type={'button'} className={'output'} aria-pressed={!!track.speakers}
+                title={tr('Whole track: Tesla coil or speakers')}
+                onClick={() => this.props.toggle(index, 'speakers')}
+            >{track.speakers ? <><VolumeUp/> {tr('Speakers')}</> : <><LightningCharge/> {tr('Coil')}</>}</button>
             {this.props.tracks.length > 1 && <button
                 type={'button'}
                 title={tr('Delete track')}
@@ -488,27 +501,42 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                     part,
                     track,
                     startX: ev.clientX + this.scrollRef.current.scrollLeft,
+                    startY: ev.clientY,
                 };
             },
             onPointerMove: (ev: React.PointerEvent<HTMLElement>) => {
                 if (this.drag && ev.currentTarget.hasPointerCapture(ev.pointerId)) {
                     ev.stopPropagation();
-                    this.onDrag(ev.clientX + this.scrollRef.current.scrollLeft, ev.altKey);
+                    this.onDrag(ev.clientX + this.scrollRef.current.scrollLeft, ev.clientX, ev.clientY, ev.altKey);
                 }
             },
             onPointerUp: () => {
-                if (this.drag && !this.drag.moved) {
-                    this.props.select([block.id]);
-                }
+                const drag = this.drag;
                 this.drag = undefined;
+                if (drag && !drag.moved) {
+                    this.props.select([block.id]);
+                } else if (drag && this.state.dropTrack !== undefined) {
+                    this.props.transfer(drag.track, this.state.dropTrack, drag.ids, drag.shift, drag.key);
+                }
+                this.setState({dropTrack: undefined});
+            },
+            onPointerCancel: () => {
+                this.drag = undefined;
+                this.setState({dropTrack: undefined});
             },
         };
     }
 
-    private onDrag(x: number, free: boolean) {
+    // The track of the coil at this place of the screen
+    private trackAt(x: number, y: number): number | undefined {
+        const row = document.elementsFromPoint(x, y).find((element) => element.hasAttribute('data-track'));
+        return row && Number(row.getAttribute('data-track'));
+    }
+
+    private onDrag(x: number, clientX: number, clientY: number, free: boolean) {
         const drag = this.drag;
         const {scale} = this.props;
-        if (!drag.moved && Math.abs(x - drag.startX) < DRAG_THRESHOLD_PX) {
+        if (!drag.moved && Math.hypot(x - drag.startX, clientY - drag.startY) < DRAG_THRESHOLD_PX) {
             return;
         }
         drag.moved = true;
@@ -517,6 +545,18 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
         const targets = free ? [] : this.getSnapTargets(drag);
         const tolerance = SNAP_PX / scale;
         let result: ShowBlock[];
+        const over = drag.part === 'all' ? this.trackAt(clientX, clientY) : undefined;
+        const dropTrack = over === drag.track ? undefined : over;
+        if (dropTrack !== this.state.dropTrack) {
+            this.setState({dropTrack});
+        }
+        if (dropTrack !== undefined) {
+            const first = drag.blocks.find(({id}) => drag.ids.includes(id));
+            drag.shift = this.snapTime(first.start + delta, targets, free) - first.start;
+            // Its own track is as before until the button is released
+            this.props.change(drag.blocks, drag.key, drag.track);
+            return;
+        }
         if (drag.part === 'start') {
             result = trimStart(drag.blocks, drag.id, this.snapTime(block.start + delta, targets, free));
         } else if (drag.part === 'end') {

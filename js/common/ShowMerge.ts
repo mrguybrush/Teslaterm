@@ -81,7 +81,7 @@ function mergeSongs(blocks: MidiBlock[], start: number, duration: number, getSon
 export function mergeTracks(show: Show, getSong: GetSong): MergedShow {
     const placed: Placed[] = [];
     show.tracks.forEach((track, index) => {
-        for (const block of isAudible(show, track) ? track.blocks : []) {
+        for (const block of !track.speakers && isAudible(show, track) ? track.blocks : []) {
             if (block.type === 'normal' || getSong(block.filename) !== undefined) {
                 placed.push({block: withPower(block, track.power), track: index});
             }
@@ -122,6 +122,7 @@ export function mergeTracks(show: Show, getSong: GetSong): MergedShow {
     return {
         dropped,
         getSong: (filename) => songs.get(filename) ?? getSong(filename),
-        show: {...show, tracks: [{blocks, id: 'merged', power: 1}]},
+        // Those for the speakers are not played here, but they count for the length of the show
+        show: {...show, tracks: [{blocks, id: 'merged', power: 1}, ...show.tracks.filter((track) => track.speakers)]},
     };
 }

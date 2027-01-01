@@ -49,11 +49,16 @@ interface Drag {
     clip: AudioClip;
     tracks: AudioTrack[];
     startX: number;
+    startY: number;
+    // The other track it is over, and where it would start there
+    to?: number;
+    start?: number;
     key: string;
 }
 
 /** The audio tracks below those of the coil */
-export class AudioLanes extends React.Component<AudioLanesProps> {
+export class AudioLanes extends React.Component<AudioLanesProps, { dropTrack?: number }> {
+    public state: { dropTrack?: number } = {};
     private drag?: Drag;
     private dragCount = 0;
 
@@ -63,7 +68,9 @@ export class AudioLanes extends React.Component<AudioLanesProps> {
             const muteLabel = tr(track.muted ? 'Unmute' : 'Mute');
             return <div
                 key={track.id}
-                className={'fx-show-track audio' + (track.muted ? ' muted' : '')}
+                data-audio={index}
+                className={'fx-show-track audio' + (track.muted ? ' muted' : '') +
+                    (index === this.state.dropTrack ? ' drop' : '')}
                 style={{flex: `0 0 ${height}px`}}
                 onPointerDown={(ev) => ev.target === ev.currentTarget && this.props.select(undefined)}
             >
@@ -126,22 +133,52 @@ export class AudioLanes extends React.Component<AudioLanesProps> {
                 ev.currentTarget.setPointerCapture(ev.pointerId);
                 this.props.select(clip.id);
                 this.drag = {
-                    clip, key: 'audio-drag' + (++this.dragCount), part, startX: ev.clientX, tracks: this.props.tracks,
+                    clip, key: 'audio-drag' + (++this.dragCount), part, startX: ev.clientX, startY: ev.clientY,
+                    tracks: this.props.tracks,
                 };
             },
             onPointerMove: (ev: React.PointerEvent<HTMLElement>) => {
                 if (this.drag && ev.currentTarget.hasPointerCapture(ev.pointerId)) {
                     ev.stopPropagation();
-                    this.onDrag(ev.clientX, ev.altKey);
+                    this.onDrag(ev.clientX, ev.clientY, ev.altKey);
                 }
             },
-            onPointerUp: () => this.drag = undefined,
+            onPointerUp: () => {
+                if (this.drag?.to !== undefined) {
+                    this.transfer(this.drag);
+                }
+                this.drag = undefined;
+                this.setState({dropTrack: undefined});
+            },
+            onPointerCancel: () => {
+                this.drag = undefined;
+                this.setState({dropTrack: undefined});
+            },
         };
     }
 
-    private onDrag(x: number, free: boolean) {
+    // Behind whatever is in the way there
+    private transfer({clip, key, start, to, tracks}: Drag) {
+        const target = tracks[to];
+        let at = start;
+        for (const other of target.clips) {
+            if (other.start < at + clip.duration && blockEnd(other) > at) {
+                at = blockEnd(other);
+            }
+        }
+        const clips = [...target.clips, {...clip, start: roundTime(at)}].sort((a, b) => a.start - b.start);
+        this.props.change(changeClip(
+            tracks.map((track) => track === target ? {...track, clips} : {
+                ...track, clips: track.clips.filter(({id}) => id !== clip.id),
+            }),
+            // Only drops tracks which have become empty
+            '',
+        ), key);
+    }
+
+    private onDrag(x: number, y: number, free: boolean) {
         const {clip, key, part, startX, tracks} = this.drag;
-        if (Math.abs(x - startX) < 3) {
+        if (Math.hypot(x - startX, y - this.drag.startY) < 3) {
             return;
         }
         const {scale} = this.props;
@@ -154,6 +191,19 @@ export class AudioLanes extends React.Component<AudioLanesProps> {
         const min = Math.max(0, ...others.filter((other) => other.start < clip.start).map(blockEnd));
         const max = Math.min(Infinity, ...others.filter((other) => other.start > clip.start).map(({start}) => start));
         let {duration, offset, start} = clip;
+        const row = part === 'all' ?
+            document.elementsFromPoint(x, y).find((element) => element.hasAttribute('data-audio')) : undefined;
+        const over = row && Number(row.getAttribute('data-audio'));
+        const own = tracks.findIndex((track) => track.clips.some(({id}) => id === clip.id));
+        this.drag.to = over === own ? undefined : over;
+        if (this.drag.to !== this.state.dropTrack) {
+            this.setState({dropTrack: this.drag.to});
+        }
+        if (this.drag.to !== undefined) {
+            this.drag.start = roundTime(Math.max(0, stick(start + delta)));
+            this.props.change(tracks, key);
+            return;
+        }
         if (part === 'all') {
             const shifted = stick(start + delta);
             const byEnd = stick(start + delta + duration) - duration;

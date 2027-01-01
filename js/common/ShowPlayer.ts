@@ -263,7 +263,7 @@ export class ShowPlayer {
 
     private audible(index: number) {
         const track = this.show.tracks[index];
-        return track && isAudible(this.show, track) ? track : undefined;
+        return track && !track.speakers && isAudible(this.show, track) ? track : undefined;
     }
 
     private halt(state: ShowPlaybackState, position: number) {
