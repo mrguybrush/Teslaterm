@@ -50,8 +50,15 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
   löst KILL jederzeit aus, auch während in ein Feld getippt wird oder ein Dialog offen ist.
 - Die **Zahl neben jedem Regler** lässt sich anklicken und eintippen. Übernommen wird mit Enter, Esc verwirft.
 - **Mitte oben** ist das Scope. Ein Klick auf einen Kanal blendet seine Kurve aus, die Pause-Taste friert das Bild ein.
-- **Mitte unten** sind die Werkzeuge (Terminal, MIDI-Playlist, Piano, Equalizer, Flugsitzung, Frequenz, GDT,
-  Debug). Die Höhe wird am Griff gezogen, Doppelklick setzt sie zurück.
+- **Mitte unten** sind die Werkzeuge (Terminal, MIDI-Playlist, Show, Piano, Equalizer, Flightsession, Frequenz,
+  GDT, Debug). Die Höhe wird am Griff gezogen, Doppelklick setzt sie zurück.
+- Im **Piano** ist zunächst alles nur am PC zu hören. Erst der Schalter **Ausgabe auf Spule** schickt Noten an die
+  Spule, auch die eines MIDI-Keyboards. Er ist nach jedem Verbinden wieder aus.
+- Unter **Show** legst du Shows auf einer Timeline an: Blöcke mit Normalbetrieb (Ontime, Frequenz, Lautstärke,
+  Burst) und MIDI-Dateien. Ohne den Schalter **Ausgabe auf Spule** läuft nur die Vorschau am PC. Bei MIDI begrenzt
+  **Maximale Ontime** die Stärke pro Block, ohne `max_tr_pw` zu ändern. Die Shows liegen im Ordner `shows`.
+- Der **MIDI-Eingang** wird beim Verbinden oder im Piano gewählt. Um die Geräte aufzulisten, belegt Flux ab dem Start
+  alle MIDI-Anschlüsse des PCs. Externe Interrupter, die über denselben PC laufen, kann das stören.
 - **Rechts** sind die Rundanzeigen, die Marke am Rand zeigt den Höchstwert.
 - **Einrichtung** oben rechts enthält UD3-Einstellungen, EEPROM, Alarme, Export und Firmware-Update.
 - Bei **mehreren Spulen** zeigt „Alle Spulen“ die Übersicht mit gemeinsamem KILL und Mischpult.
