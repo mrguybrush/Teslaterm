@@ -53,9 +53,11 @@ const FRAME_MS = 1000 / 24;
 const MUSIC_FRAME_MS = 1000 / 60;
 const MAX_STREAMERS = 30;
 // Blurring takes longest. In a large window nobody sees that there are fewer pixels.
-const MAX_PICTURE_PIXELS = 300000;
+const MAX_PICTURE_PIXELS = 190000;
 // More at the same time do not look like more
-const ENOUGH_STREAMERS = 14;
+const ENOUGH_STREAMERS = 9;
+// Painting more than this for one frame would delay it
+const MAX_NEW_STREAMERS = 2;
 const MAX_PIECES = 1600;
 // Being crooked, an arm reaches less far than it is long
 const WANDERING = 1.15;
@@ -576,12 +578,14 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
             const spread = ((i + Math.random()) / arms - .5) * (arms > 1 ? 1.2 : .5);
             const share = (i === 0 ? 1 : .45 + Math.random() * .5);
             // The longest ones may leave the picture
-            const reach = unit * length * share * (.4 + 1.1 * energy) * WANDERING;
+            const reach = unit * length * share * (this.props.music ? .7 + .9 * energy : .4 + 1.1 * energy) * WANDERING;
             growArm(tip, angle + spread, reach, share, this.lineScale, pieces);
         }
-        const brightness = (.28 + 1.3 * energy) * (.85 + Math.random() * .3);
+        // In the visualization they have to hold their own next to those that hit the ground
+        const [dimmest, thickness] = this.props.music ? [.5, 1.05 + .3 * energy] : [.28, 1];
+        const brightness = (dimmest + 1.3 * energy) * (.85 + Math.random() * .3);
         this.streamers.push({
-            ...paintStreamer(pieces, this.lineScale, brightness, this.canvasRef.current),
+            ...paintStreamer(pieces, this.lineScale * thickness, brightness, this.canvasRef.current),
             born: now,
             brightness,
             dies: now + lifeMs * (.75 + .7 * energy),
@@ -609,10 +613,10 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         this.streamers = this.streamers.filter((streamer) => streamer.dies > now);
         if (this.props.music) {
             const strikes = this.props.music.getStrikes(now);
-            const free = Math.max(0, ENOUGH_STREAMERS - this.streamers.length);
+            const free = Math.max(0, Math.min(MAX_NEW_STREAMERS, ENOUGH_STREAMERS - this.streamers.length));
             for (const {lifeMs, pitch, strength} of strikes.slice(0, free)) {
                 // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
-                const length = (.18 + .74 * strength) * (1.1 - .35 * pitch);
+                const length = (.24 + .84 * strength) * (1.1 - .35 * pitch);
                 this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);
             }
             // Together with another spark, so it always fits the rhythm
