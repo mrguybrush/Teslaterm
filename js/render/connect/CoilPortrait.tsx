@@ -19,127 +19,271 @@ interface Streamer {
 
 interface Geometry {
     cx: number;
+    // Screen height of the centre of the base plate, which everything stands on
     floor: number;
     unit: number;
-    toroidY: number;
-    toroidR: number;
-    toroidH: number;
 }
 
 const FRAME_MS = 1000 / 24;
+const TAU = Math.PI * 2;
+
+// All sizes are shares of `unit`; heights are measured up from the base plate.
+const PLATE_R = .245;
+const PLATE_THICKNESS = .016;
+const COIL_R = .047;
+const PRIMARY_INNER_R = .125;
+const PRIMARY_PITCH = .0255;
+const PRIMARY_TURNS = 4;
+const PRIMARY_TUBE = .0085;
+// The supports keep the primary at this height
+const PRIMARY_HEIGHT = .032;
+// The secondary reaches into the toroid
+const COIL_TOP = .462;
+// The toroid is a stack of single tubes with space in between, widest in the middle
+const TOROID_R = .19;
+const TOROID_HEIGHT = .466;
+const TOROID_TUBE = .0092;
+const RING_PITCH = .0198;
+// From the bottom to the top, as shares of TOROID_R
+const RING_RADII = [.68, .85, .96, 1, .957, .85, .69];
+const RINGS = RING_RADII.map((share, i) => ({
+    height: TOROID_HEIGHT + (i - (RING_RADII.length - 1) / 2) * RING_PITCH,
+    radius: TOROID_R * share,
+}));
+// The clear blocks between which the tubes are held
+const HOLDER_AZIMUTHS = [.31 * Math.PI, .69 * Math.PI, 1.25 * Math.PI, 1.75 * Math.PI];
+const HOLDER_INNER_R = .5 * TOROID_R;
 
 function measure(width: number, height: number): Geometry {
     const unit = Math.min(height, width * 1.45);
-    const floor = height * .5 + unit * .375;
+    return {cx: width / 2, floor: height * .5 + unit * .33, unit};
+}
+
+/** How round a horizontal circle looks. The camera is slightly above the coil, so this shrinks with height. */
+function flatness(height: number) {
+    return (.61 - height) * .52;
+}
+
+/** Azimuths between 0 and pi are on the side facing the viewer. */
+function place({cx, floor, unit}: Geometry, radius: number, azimuth: number, height: number): Point {
     return {
-        cx: width / 2,
-        floor,
-        toroidH: unit * .062,
-        toroidR: unit * .158,
-        toroidY: floor - unit * .47,
-        unit,
+        x: cx + unit * radius * Math.cos(azimuth),
+        y: floor + unit * (radius * Math.sin(azimuth) * flatness(height) - height),
     };
 }
 
-function copper(ctx: CanvasRenderingContext2D, x0: number, x1: number) {
-    const gradient = ctx.createLinearGradient(x0, 0, x1, 0);
-    gradient.addColorStop(0, '#4a2510');
-    gradient.addColorStop(.2, '#a55a27');
-    gradient.addColorStop(.34, '#ffd9b8');
-    gradient.addColorStop(.46, '#df8b4e');
-    gradient.addColorStop(.8, '#7d3f19');
-    gradient.addColorStop(1, '#351a0b');
+// The light comes from the left, hence the uneven steps
+const LIT_FROM_LEFT = [0, .2, .34, .46, .8, 1];
+
+function across(
+    ctx: CanvasRenderingContext2D, {cx, unit}: Geometry, radius: number, colors: string[], stops = LIT_FROM_LEFT,
+) {
+    const gradient = ctx.createLinearGradient(cx - unit * radius, 0, cx + unit * radius, 0);
+    stops.forEach((stop, i) => gradient.addColorStop(stop, colors[i]));
     return gradient;
 }
 
-/** Everything that does not move: base, primary, secondary and toroid. */
-function drawCoil(ctx: CanvasRenderingContext2D, g: Geometry) {
-    const {cx, floor, toroidH, toroidR, toroidY, unit} = g;
-    const coilR = unit * .05;
-    const coilTop = toroidY;
-    const coilBottom = floor - unit * .055;
-    const flat = .17;
+const COPPER = ['#4a2510', '#a55a27', '#ffd9b8', '#df8b4e', '#7d3f19', '#351a0b'];
+const COPPER_FAR = ['#351a0b', '#74401d', '#b9743f', '#98582c', '#552a11', '#281308'];
 
-    // Primary: a flat spiral of tube. The halves behind the secondary come first.
-    const primaryTurns = 5;
-    const primaryFlat = .29;
-    const tube = unit * .006;
-
-    // Base plate and its feet
-    ctx.fillStyle = '#1b2422';
+function disc(
+    ctx: CanvasRenderingContext2D, g: Geometry, radius: number, height: number, fill: string | CanvasGradient,
+) {
+    const {x, y} = place(g, 0, 0, height);
+    ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.ellipse(cx, floor + unit * .012, unit * .235, unit * .235 * primaryFlat, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, g.unit * radius, g.unit * radius * flatness(height), 0, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#26322f';
-    ctx.beginPath();
-    ctx.ellipse(cx, floor, unit * .235, unit * .235 * primaryFlat, 0, 0, Math.PI * 2);
-    ctx.fill();
+}
 
-    const primaryHalf = (from: number, to: number) => {
-        for (let i = 0; i < primaryTurns; ++i) {
-            const r = unit * (.084 + i * .029);
-            // Shadow on the base below first, so that the turns read as separate tubes
-            for (const [offset, color] of [[tube * 1.1, '#121817'], [0, copper(ctx, cx - r, cx + r)]] as const) {
-                ctx.lineWidth = tube;
-                ctx.strokeStyle = color;
-                ctx.beginPath();
-                ctx.ellipse(cx, floor - unit * .02 + offset, r, r * primaryFlat, 0, from, to);
-                ctx.stroke();
-            }
-        }
+/** A bent tube: dark edge, body, and a line of light along its upper side. */
+function tube(
+    ctx: CanvasRenderingContext2D, points: Point[], width: number,
+    body: string | CanvasGradient, light: string | CanvasGradient,
+) {
+    const line = (lineWidth: number, style: string | CanvasGradient, lift: number) => {
+        ctx.lineWidth = lineWidth;
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+        points.forEach(({x, y}) => ctx.lineTo(x, y - lift));
+        ctx.stroke();
     };
-    primaryHalf(Math.PI, Math.PI * 2);
+    line(width, '#0a0e0d', 0);
+    line(width * .8, body, 0);
+    line(width * .24, light, width * .19);
+}
 
-    // Secondary: one arc per turn over a dark former
-    const former = ctx.createLinearGradient(cx - coilR, 0, cx + coilR, 0);
-    former.addColorStop(0, '#130a05');
-    former.addColorStop(.36, '#57300f');
-    former.addColorStop(1, '#0d0704');
-    ctx.fillStyle = former;
-    ctx.fillRect(cx - coilR, coilTop, coilR * 2, coilBottom - coilTop);
-    ctx.strokeStyle = copper(ctx, cx - coilR, cx + coilR);
+function bend(
+    g: Geometry, radiusAt: (azimuth: number) => number, height: number, from: number, to: number,
+): Point[] {
+    const steps = Math.ceil((to - from) * 24);
+    return Array.from({length: steps + 1}, (_, i) => {
+        const azimuth = from + (to - from) * i / steps;
+        return place(g, radiusAt(azimuth), azimuth, height);
+    });
+}
+
+function drawPlate(ctx: CanvasRenderingContext2D, g: Geometry) {
+    disc(ctx, g, PLATE_R, -PLATE_THICKNESS, '#151c1a');
+    const top = across(ctx, g, PLATE_R, ['#1d2725', '#2b3936', '#34443f', '#2c3a36', '#202a28', '#18201e']);
+    disc(ctx, g, PLATE_R, 0, top);
+    // Shadows of the primary, and where the secondary meets the plate
+    ctx.strokeStyle = 'rgba(4, 8, 7, .5)';
+    ctx.lineWidth = g.unit * PRIMARY_TUBE * 1.3;
+    for (let i = 0; i < PRIMARY_TURNS; ++i) {
+        const radius = g.unit * (PRIMARY_INNER_R + (i + .5) * PRIMARY_PITCH);
+        ctx.beginPath();
+        ctx.ellipse(g.cx, g.floor, radius, radius * flatness(0), 0, 0, TAU);
+        ctx.stroke();
+    }
+    for (const spread of [.034, .024, .015]) {
+        disc(ctx, g, COIL_R + spread, 0, 'rgba(3, 6, 5, .38)');
+    }
+}
+
+/** One side of the primary, a spiral of copper tube resting on upright supports. */
+function drawPrimary(ctx: CanvasRenderingContext2D, g: Geometry, near: boolean) {
+    const outer = PRIMARY_INNER_R + PRIMARY_TURNS * PRIMARY_PITCH;
+    const top = PRIMARY_HEIGHT - PRIMARY_TUBE * .3;
+    for (let i = 0; i < 4; ++i) {
+        const azimuth = (near ? 0 : Math.PI) + Math.PI * (i + .5) / 4;
+        const corners = [
+            place(g, PRIMARY_INNER_R - .012, azimuth, 0), place(g, outer + .008, azimuth, 0),
+            place(g, outer + .008, azimuth, top), place(g, PRIMARY_INNER_R - .012, azimuth, top),
+        ];
+        ctx.beginPath();
+        corners.forEach(({x, y}) => ctx.lineTo(x, y));
+        ctx.closePath();
+        ctx.fillStyle = near ? 'rgba(122, 150, 141, .34)' : 'rgba(96, 120, 112, .26)';
+        ctx.fill();
+        ctx.strokeStyle = near ? 'rgba(178, 205, 196, .75)' : 'rgba(140, 166, 157, .42)';
+        ctx.lineWidth = Math.max(1, g.unit * .0022);
+        ctx.stroke();
+    }
+    const body = across(ctx, g, outer, near ? COPPER : COPPER_FAR);
+    const light = near ? 'rgba(255, 232, 210, .55)' : 'rgba(255, 214, 180, .22)';
+    for (let i = 0; i < PRIMARY_TURNS; ++i) {
+        const spiral = (azimuth: number) => PRIMARY_INNER_R + (i + azimuth / TAU) * PRIMARY_PITCH;
+        const [from, to] = near ? [0, Math.PI] : [Math.PI, TAU];
+        tube(ctx, bend(g, spiral, PRIMARY_HEIGHT, from, to), g.unit * PRIMARY_TUBE, body, light);
+    }
+    if (near) {
+        // Both ends of the spiral are on the right, and go down through the plate
+        for (const radius of [PRIMARY_INNER_R, outer]) {
+            const lead = [PRIMARY_HEIGHT, 0].map((height) => place(g, radius, 0, height));
+            disc(ctx, {...g, cx: lead[1].x, floor: lead[1].y}, PRIMARY_TUBE, 0, '#0a0e0d');
+            tube(ctx, lead, g.unit * PRIMARY_TUBE, '#c0763f', 'rgba(255, 232, 210, .5)');
+        }
+    }
+}
+
+function drawSecondary(ctx: CanvasRenderingContext2D, g: Geometry) {
+    const {cx, unit} = g;
+    const radius = unit * COIL_R;
+    const cylinder = (r: number, from: number, to: number, fill: string | CanvasGradient) => {
+        const low = place(g, 0, 0, from).y;
+        const high = place(g, 0, 0, to).y;
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.ellipse(cx, high, unit * r, unit * r * flatness(to), 0, Math.PI, TAU);
+        ctx.ellipse(cx, low, unit * r, unit * r * flatness(from), 0, 0, Math.PI);
+        ctx.fill();
+    };
+    const plastic = across(ctx, g, COIL_R, ['#1c2422', '#4a5a55', '#8b9d97', '#5f706a', '#2e3936', '#161c1a']);
+    // Foot, the bare end of the former, then the winding
+    cylinder(COIL_R + .011, 0, .007, plastic);
+    cylinder(COIL_R, .007, COIL_TOP, plastic);
+    const windingFrom = .02;
+    const windingTo = COIL_TOP - .01;
+    cylinder(COIL_R, windingFrom, windingTo, across(
+        ctx, g, COIL_R, ['#130a05', '#3a1f0c', '#57300f', '#43240d', '#1f1107', '#0d0704'],
+    ));
+    ctx.strokeStyle = across(ctx, g, COIL_R, COPPER);
     ctx.lineWidth = 1.5;
-    for (let y = coilTop; y <= coilBottom; y += 2.6) {
+    const turns = Math.round((windingTo - windingFrom) * unit / 2.6);
+    for (let i = 0; i <= turns; ++i) {
+        const height = windingTo + (windingFrom - windingTo) * i / turns;
         ctx.beginPath();
-        ctx.ellipse(cx, y, coilR, coilR * flat, 0, 0, Math.PI);
+        ctx.ellipse(cx, place(g, 0, 0, height).y, radius, radius * flatness(height), 0, 0, Math.PI);
         ctx.stroke();
     }
-    primaryHalf(0, Math.PI);
+}
 
-    // Toroid of ribbed aluminium duct
-    const top = toroidY - toroidH;
-    const metal = ctx.createLinearGradient(0, top, 0, toroidY + toroidH);
-    metal.addColorStop(0, '#f3f8f6');
-    metal.addColorStop(.28, '#aebab5');
-    metal.addColorStop(.56, '#5b6864');
-    metal.addColorStop(.82, '#2b3431');
-    metal.addColorStop(1, '#6d5546');
-    ctx.fillStyle = metal;
+// Polished metal mirrors its surroundings: the glowing copper in the middle, a violet sheen to the sides of it
+const RING_STOPS = [0, .07, .24, .39, .5, .6, .77, .93, 1];
+const RING_NEAR = [
+    '#2a2522', '#5c524d', '#a79da3', '#d2b083', '#fff3d2', '#cfa877', '#978c96', '#50463f', '#2a2522',
+];
+const RING_NEAR_LIGHT = [
+    '#6d6260', '#b9adb0', '#efe8f4', '#ffe9c4', '#ffffff', '#ffe2b6', '#ddd3e4', '#a0938f', '#6d6260',
+];
+const RING_FAR = [
+    '#2a2522', '#3b3431', '#4e4647', '#75593c', '#b98a55', '#6f5437', '#4a4244', '#37302d', '#2a2522',
+];
+const RING_FAR_LIGHT = [
+    '#6d6260', '#6f6461', '#7d7377', '#a88258', '#f0c088', '#a07b52', '#746a6e', '#675c58', '#6d6260',
+];
+
+/** One side of the toroid. Through the gaps the other side and the secondary stay visible. */
+function drawToroid(ctx: CanvasRenderingContext2D, g: Geometry, near: boolean) {
+    for (const azimuth of HOLDER_AZIMUTHS.filter((candidate) => candidate < Math.PI === near)) {
+        drawHolder(ctx, g, azimuth);
+    }
+    const [from, to] = near ? [0, Math.PI] : [Math.PI, TAU];
+    for (const {height, radius} of RINGS) {
+        const shade = (colors: string[]) => across(ctx, g, radius, colors, RING_STOPS);
+        tube(
+            ctx, bend(g, () => radius, height, from, to), g.unit * TOROID_TUBE,
+            shade(near ? RING_NEAR : RING_FAR), shade(near ? RING_NEAR_LIGHT : RING_FAR_LIGHT),
+        );
+    }
+}
+
+function drawHolder(ctx: CanvasRenderingContext2D, g: Geometry, azimuth: number) {
+    const near = azimuth < Math.PI;
+    const inner = RINGS.map(({height}) => place(g, HOLDER_INNER_R, azimuth, height));
+    const outer = RINGS.map(({height, radius}) => place(g, radius, azimuth, height));
     ctx.beginPath();
-    ctx.roundRect(cx - toroidR, top, toroidR * 2, toroidH * 2, toroidH);
+    [...inner, ...outer.reverse()].forEach(({x, y}) => ctx.lineTo(x, y));
+    ctx.closePath();
+    const fill = ctx.createLinearGradient(inner[0].x, 0, outer[3].x, 0);
+    fill.addColorStop(0, near ? 'rgba(255, 196, 128, .34)' : 'rgba(255, 190, 120, .16)');
+    fill.addColorStop(1, near ? 'rgba(190, 200, 210, .2)' : 'rgba(170, 180, 190, .1)');
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.lineWidth = 1;
-    const ribs = 46;
-    for (let i = 1; i < ribs; ++i) {
-        const x = cx - Math.cos(Math.PI * i / ribs) * toroidR;
-        const bulge = (x - cx) / toroidR * toroidH * .5;
-        ctx.strokeStyle = i % 2 ? 'rgba(8, 14, 12, .34)' : 'rgba(255, 255, 255, .13)';
-        ctx.beginPath();
-        ctx.moveTo(x - bulge, top);
-        ctx.quadraticCurveTo(x + bulge, toroidY, x - bulge, toroidY + toroidH);
-        ctx.stroke();
-    }
-    ctx.restore();
-
-    // Breakout point
-    ctx.strokeStyle = '#cdd7d3';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + toroidR * .62, top + 3);
-    ctx.lineTo(cx + toroidR * .7, top - toroidH * .8);
+    ctx.strokeStyle = near ? 'rgba(255, 232, 200, .5)' : 'rgba(255, 226, 190, .2)';
+    ctx.lineWidth = Math.max(.8, g.unit * .0014);
     ctx.stroke();
+}
+
+/** Everything that does not move, from the back to the front. */
+function drawCoil(ctx: CanvasRenderingContext2D, g: Geometry) {
+    ctx.lineJoin = 'round';
+    drawPlate(ctx, g);
+    drawPrimary(ctx, g, false);
+    drawToroid(ctx, g, false);
+    drawSecondary(ctx, g);
+    drawPrimary(ctx, g, true);
+    drawToroid(ctx, g, true);
+
+    const [foot, tip] = breakout(g);
+    const wire = ctx.createLinearGradient(foot.x, foot.y, tip.x, tip.y);
+    wire.addColorStop(0, '#b99a78');
+    wire.addColorStop(1, '#f1ecf8');
+    ctx.strokeStyle = wire;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.3, g.unit * .0026);
+    ctx.beginPath();
+    ctx.moveTo(foot.x, foot.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+}
+
+/** The wire on the topmost tube which all sparks start from: its foot and its tip. */
+function breakout(g: Geometry): [Point, Point] {
+    const {height, radius} = RINGS[RINGS.length - 1];
+    const foot = place(g, radius, .28 * Math.PI, height);
+    return [foot, {x: foot.x + g.unit * .074, y: foot.y - g.unit * .05}];
 }
 
 function growStreamer(start: Point, angle: number, length: number, paths: Point[][], depth = 0) {
@@ -243,17 +387,11 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
     }
 
     private strike(now: number, lifeMs: number) {
-        const {cx, toroidH, toroidR, toroidY, unit} = this.geometry;
         const paths: Point[][] = [];
-        if (Math.random() < .55) {
-            const tip = {x: cx + toroidR * .7, y: toroidY - toroidH * 1.8};
-            growStreamer(tip, -Math.PI * (.2 + Math.random() * .4), unit * (.16 + Math.random() * .2), paths);
-        } else {
-            const side = Math.random() < .5 ? -1 : 1;
-            const start = {x: cx + side * toroidR * (.9 + Math.random() * .1), y: toroidY - toroidH * Math.random() * .6};
-            const angle = side > 0 ? -Math.random() * .7 : Math.PI + Math.random() * .7;
-            growStreamer(start, angle, unit * (.1 + Math.random() * .2), paths);
-        }
+        // Only ever from the tip of the breakout wire, which is what it is there for
+        const [, tip] = breakout(this.geometry);
+        const angle = -Math.PI * (.05 + Math.random() * .6);
+        growStreamer(tip, angle, this.geometry.unit * (.1 + Math.random() * .16), paths);
         this.streamers.push({born: now, dies: now + lifeMs, paths});
     }
 
@@ -270,7 +408,8 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
     private draw(now: number) {
         const canvas = this.canvasRef.current;
         const ctx = canvas.getContext('2d');
-        const {cx, toroidY, unit} = this.geometry;
+        const {cx, unit} = this.geometry;
+        const toroidY = place(this.geometry, 0, 0, TOROID_HEIGHT).y;
         const width = canvas.offsetWidth;
         const height = canvas.offsetHeight;
         ctx.globalCompositeOperation = 'source-over';
