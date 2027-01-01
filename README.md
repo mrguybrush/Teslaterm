@@ -46,16 +46,16 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
 
 ## Bedienung
 
-- **Links** stehen Zustand (Offline, Standby, Live, Killed), Bus, TR, KILL und alle Regler. **F9** oder **Pause**
+- **Links** stehen Zustand (Offline, Standby, In Betrieb, Kill aktiv), Bus, TR, KILL und alle Regler. **F9** oder **Pause**
   löst KILL jederzeit aus, auch während in ein Feld getippt wird oder ein Dialog offen ist.
 - Die **Zahl neben jedem Regler** lässt sich anklicken und eintippen. Übernommen wird mit Enter, Esc verwirft.
 - **Mitte oben** ist das Scope. Ein Klick auf einen Kanal blendet seine Kurve aus, die Pause-Taste friert das Bild ein.
-- **Mitte unten** sind die Werkzeuge (Terminal, MIDI Playlist, Piano, Equalizer, Flight Session, Frequency, GDT,
+- **Mitte unten** sind die Werkzeuge (Terminal, MIDI-Playlist, Piano, Equalizer, Flugsitzung, Frequenz, GDT,
   Debug). Die Höhe wird am Griff gezogen, Doppelklick setzt sie zurück.
 - **Rechts** sind die Rundanzeigen, die Marke am Rand zeigt den Höchstwert.
-- **Coil setup** oben rechts enthält UD3-Einstellungen, EEPROM, Alarme, Export und Firmware-Update.
-- Bei **mehreren Spulen** zeigt „All coils“ die Übersicht mit gemeinsamem KILL und Mischpult.
-- **Settings** auf dem Verbindungsbildschirm enthält Darstellung, Scope-Farben, Updates und simulierte Spulen.
+- **Einrichtung** oben rechts enthält UD3-Einstellungen, EEPROM, Alarme, Export und Firmware-Update.
+- Bei **mehreren Spulen** zeigt „Alle Spulen“ die Übersicht mit gemeinsamem KILL und Mischpult.
+- **Einstellungen** auf dem Verbindungsbildschirm enthält Sprache, Darstellung, Scope-Farben, Updates und simulierte Spulen.
 
 `config.ini`, `tt-ui-config.json`, `midis/` und `flight_recordings/` liegen im Startordner und werden nicht mit
 `tesla_flight` geteilt.
