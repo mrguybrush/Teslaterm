@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import {FlightVideoMeta} from "../../common/FlightVideoPaths";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {FlightSessionVideoTarget} from "../../common/IPCConstantsToRenderer";
 import {processIPC} from "../ipc/IPCProvider";
@@ -68,7 +69,7 @@ export class FlightVideoRecorder {
             stream = await webcamManager.acquire('recording');
         } catch (e) {
             if (generation === this.generation) {
-                this.reportError(`Could not open the webcam: ${e?.message || e}`);
+                this.reportError(tr('Could not open the webcam: {error}', {error: e?.message || e}));
                 this.reset();
             }
             return;
@@ -81,7 +82,7 @@ export class FlightVideoRecorder {
         const mimeType = pickMimeType();
         if (!mimeType) {
             webcamManager.release('recording');
-            this.reportError('No supported video format available for recording.');
+            this.reportError(tr('No supported video format available for recording.'));
             this.reset();
             return;
         }
@@ -95,7 +96,9 @@ export class FlightVideoRecorder {
                 videoBitsPerSecond: 8_000_000,
             });
             recorder.ondataavailable = (ev) => this.onChunk(ev.data);
-            recorder.onerror = (ev) => this.reportError(`Recording failed: ${(ev as any)?.error?.message || ev.type}`);
+            recorder.onerror = (ev) => this.reportError(
+                tr('Recording failed: {error}', {error: (ev as any)?.error?.message || ev.type}),
+            );
             // The first frame is only captured once the recorder actually starts, which is well
             // after the session began - playback lines the video up using exactly this timestamp.
             // Written out immediately rather than on stop: if the app dies mid-session the chunks
@@ -105,7 +108,9 @@ export class FlightVideoRecorder {
                 this.startEpochMs = Date.now();
                 const meta: FlightVideoMeta = {startEpochMs: this.startEpochMs};
                 fs.promises.writeFile(target.videoMetaPath, JSON.stringify(meta))
-                    .catch((e) => this.reportError(`Could not save video metadata: ${e?.message || e}`));
+                    .catch((e) => this.reportError(
+                        tr('Could not save video metadata: {error}', {error: e?.message || e}),
+                    ));
             };
             this.recorder = recorder;
             // One chunk per second keeps the on-disk file close to what has been captured without
@@ -113,7 +118,7 @@ export class FlightVideoRecorder {
             recorder.start(1000);
             this.notify();
         } catch (e) {
-            this.reportError(`Could not start recording: ${e?.message || e}`);
+            this.reportError(tr('Could not start recording: {error}', {error: e?.message || e}));
             this.stopEverything();
         }
     }

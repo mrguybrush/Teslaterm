@@ -1,4 +1,5 @@
 import React from "react";
+import {tr} from "../../common/i18n";
 
 export interface NumberFieldProps {
     label: string;
@@ -32,7 +33,10 @@ export class NumberField extends React.Component<NumberFieldProps, NumberFieldSt
             inputMode={'numeric'}
             className={'fx-param-value'}
             aria-label={this.props.label}
-            title={`${this.props.min} to ${this.props.max}. Enter applies, Esc cancels, arrow keys step.`}
+            title={tr(
+                '{min} to {max}. Enter applies, Esc cancels, arrow keys step.',
+                {min: this.props.min, max: this.props.max},
+            )}
             disabled={this.props.disabled}
             value={this.state.draft ?? this.props.value}
             onFocus={(ev) => ev.target.select()}

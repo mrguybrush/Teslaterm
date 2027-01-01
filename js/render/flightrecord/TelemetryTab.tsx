@@ -4,6 +4,7 @@ import {Button, Form} from "react-bootstrap";
 import {PauseFill, PlayFill} from "react-bootstrap-icons";
 import {TelemetryEvent} from "../../common/constants";
 import {FRDisplayEventType} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER, MeterConfig} from "../../common/IPCConstantsToRenderer";
 import {isShownAsDial, isShownAsTrace} from "../../common/TelemetryVisibility";
@@ -221,7 +222,7 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
         const state = this.state.telemetryStates[this.state.lastIndexToShow];
         if (!state) {
             // Happens with very short sessions, and with coils which never sent any meters
-            return <div className={'fx-empty'}>This session has no telemetry. The event list may still have entries.</div>;
+            return <div className={'fx-empty'}>{tr('This session has no telemetry. The event list may still have entries.')}</div>;
         }
         const traces = this.state.chartStates[state.chartStateIndex]
             .map((_, i) => this.makeTraceAt(state.chartStateIndex, i))
@@ -231,7 +232,7 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
             <div className={'fx-replay-view'}>
                 <div className={'tt-scope'}>
                     <div className={'fx-scope-bar'}>
-                        <div className={'tt-media-progress'}>Recorded telemetry</div>
+                        <div className={'tt-media-progress'}>{tr('Recorded telemetry')}</div>
                         <VoltagePhaseSelect voltagePhases={this.props.voltagePhases}/>
                     </div>
                     <ScopeChannels
@@ -254,15 +255,15 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
                 <button
                     type={'button'}
                     className={'fx-play'}
-                    aria-label={this.state.playing ? 'Pause' : 'Play'}
-                    title={this.state.playing ? 'Pause' : 'Play'}
+                    aria-label={this.state.playing ? tr('Pause') : tr('Play')}
+                    title={this.state.playing ? tr('Pause') : tr('Play')}
                     onClick={() => this.togglePlayback()}
                 >{this.state.playing ? <PauseFill/> : <PlayFill/>}</button>
                 {this.makeTimeProgress(state)}
                 <input
                     type={'range'}
                     className={'fx-range'}
-                    aria-label={'Position'}
+                    aria-label={tr('Position')}
                     min={0}
                     max={this.state.telemetryStates.length - 1}
                     value={this.state.lastIndexToShow}
@@ -276,14 +277,14 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
                     {this.props.events.videoPath && <Form.Check
                         type={'checkbox'}
                         id={'export-include-video'}
-                        label={'With session video'}
+                        label={tr('With session video')}
                         checked={this.state.includeVideoInExport}
                         disabled={exporting}
                         onChange={(ev) => this.setState({includeVideoInExport: ev.target.checked})}
                     />}
                     <Form.Select
-                        aria-label={'Export frame rate'}
-                        title={'Export frame rate'}
+                        aria-label={tr('Export frame rate')}
+                        title={tr('Export frame rate')}
                         value={this.state.exportFps}
                         disabled={exporting}
                         onChange={(ev) => this.setState({exportFps: Number(ev.target.value)})}
@@ -291,8 +292,8 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
                         {[10, 15, 24, 30, 60].map((fps) => <option value={fps} key={fps}>{fps} fps</option>)}
                     </Form.Select>
                     <Form.Select
-                        aria-label={'Export resolution'}
-                        title={'Export resolution'}
+                        aria-label={tr('Export resolution')}
+                        title={tr('Export resolution')}
                         value={this.state.exportResolution}
                         disabled={exporting}
                         onChange={(ev) => this.setState({exportResolution: ev.target.value as ExportResolution})}
@@ -303,12 +304,12 @@ export class TelemetryTab extends TTComponent<TelemetryTabProps, TelemetryTabSta
                     <Button
                         variant={exportError ? 'danger' : 'primary'}
                         disabled={exporting}
-                        title={exportError ? `Export failed: ${exportError}` : undefined}
+                        title={exportError ? tr('Export failed: {error}', {error: exportError}) : undefined}
                         onClick={() => this.exportVideo()}
                     >
                         {exporting
-                            ? `Exporting… ${Math.round(this.state.exportProgress * 100)}%`
-                            : exportError ? 'Export failed, retry?' : 'Export as video'}
+                            ? tr('Exporting… {percent}%', {percent: Math.round(this.state.exportProgress * 100)})
+                            : exportError ? tr('Export failed, retry?') : tr('Export as video')}
                     </Button>
                 </div>
             </div>

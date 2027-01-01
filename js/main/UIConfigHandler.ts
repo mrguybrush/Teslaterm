@@ -1,5 +1,7 @@
+import {app} from "electron";
 import * as fs from "fs";
 import {UD3ConnectionType} from "../common/constants";
+import {languageForLocale, LANGUAGES, setLanguage} from "../common/i18n";
 import {ChannelID, ConnectionPreset} from "../common/IPCConstantsToRenderer";
 import {VolumeChannel, VolumeKey, VolumeUpdate} from "../common/MixerTypes";
 import {AdvancedOptions, PhysicalMixerType} from "../common/Options";
@@ -94,6 +96,9 @@ function fixSyncedConfig(object: Partial<SyncedUIConfig>) {
     if (object.darkMode === undefined) {
         object.darkMode = true;
     }
+    if (!LANGUAGES.some(({id}) => id === object.language)) {
+        object.language = languageForLocale(app.getLocale());
+    }
     if (object.recordVideo === undefined) {
         object.recordVideo = false;
     }
@@ -185,6 +190,7 @@ export function saveUIConfigNow() {
 export function getUIConfig() {
     if (!uiConfig) {
         uiConfig = getFileData();
+        setLanguage(uiConfig.syncedConfig.language);
         setInterval(saveUIConfigNow, 5000);
     }
     return uiConfig;

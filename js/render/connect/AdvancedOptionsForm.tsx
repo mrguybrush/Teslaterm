@@ -1,5 +1,6 @@
 import React from "react";
 import {Form} from "react-bootstrap";
+import {tr} from "../../common/i18n";
 import {
     AdvancedOptions,
     getMixerTypeName,
@@ -31,11 +32,11 @@ export class AdvancedOptionsForm extends TTComponent<AdvancedFormProps, {}> {
     public render() {
         return <div className={'fx-options'}>
             {this.helper.makeSwitch(
-                'Allow direct MIDI input',
+                tr('Allow direct MIDI input'),
                 this.props.currentOptions.enableMIDIInput,
                 (enableMIDIInput) => this.props.setOptions({enableMIDIInput}),
-                'Play the coil from a MIDI keyboard. Takes over all MIDI ports of this computer, which can disturb '
-                + 'external interrupters.',
+                // tslint:disable-next-line:max-line-length
+                tr('Play the coil from a MIDI keyboard. Takes over all MIDI ports of this computer, which can disturb external interrupters.'),
             )}
             {this.buildNetSIDConfig()}
             {this.buildRTPMIDIConfig()}
@@ -50,9 +51,12 @@ export class AdvancedOptionsForm extends TTComponent<AdvancedFormProps, {}> {
         };
         return <div>
             {this.helper.makeSwitch(
-                'NetSID', current.enabled, (enabled) => setOption({enabled}), 'Receive SID music over the network',
+                tr('NetSID'),
+                current.enabled,
+                (enabled) => setOption({enabled}),
+                tr('Receive SID music over the network'),
             )}
-            {current.enabled && this.helper.makeIntField('NetSID port', current.port, (port) => setOption({port}))}
+            {current.enabled && this.helper.makeIntField(tr('NetSID port'), current.port, (port) => setOption({port}))}
         </div>;
     }
 
@@ -63,15 +67,15 @@ export class AdvancedOptionsForm extends TTComponent<AdvancedFormProps, {}> {
         };
         return <div>
             {this.helper.makeSwitch(
-                'RTP-MIDI server',
+                tr('RTP-MIDI server'),
                 current.runMidiServer,
                 (runMidiServer) => setOption({runMidiServer}),
-                'Let other devices on the network play the coil',
+                tr('Let other devices on the network play the coil'),
             )}
             {current.runMidiServer && <>
-                {this.helper.makeIntField('RTP-MIDI port', current.port, (port) => setOption({port}))}
-                {this.helper.makeString('Local name', current.localName, (localName) => setOption({localName}))}
-                {this.helper.makeString('Bonjour name', current.bonjourName, (bonjourName) => setOption({bonjourName}))}
+                {this.helper.makeIntField(tr('RTP-MIDI port'), current.port, (port) => setOption({port}))}
+                {this.helper.makeString(tr('Local name'), current.localName, (localName) => setOption({localName}))}
+                {this.helper.makeString(tr('Bonjour name'), current.bonjourName, (bonjourName) => setOption({bonjourName}))}
             </>}
         </div>;
     }
@@ -82,16 +86,16 @@ export class AdvancedOptionsForm extends TTComponent<AdvancedFormProps, {}> {
             this.props.setOptions({mixerOptions: {...current, ...toSet}});
         };
         return <div>
-            {this.helper.makeRow('Physical mixer', <Form.Select
-                aria-label={'Physical mixer'}
+            {this.helper.makeRow(tr('Physical mixer'), <Form.Select
+                aria-label={tr('Physical mixer')}
                 value={current.type}
                 onChange={(ev) => setOption({type: Number(ev.target.value) as PhysicalMixerType})}
             >
                 {PHYSICAL_MIXER_TYPES.map((type) => <option value={type} key={type}>{getMixerTypeName(type)}</option>)}
             </Form.Select>)}
             {current.type === PhysicalMixerType.behringer_x_touch && <>
-                {this.helper.makeString('Mixer IP', current.ip, (ip) => setOption({ip}))}
-                {this.helper.makeIntField('Mixer port', current.port, (port) => setOption({port}))}
+                {this.helper.makeString(tr('Mixer IP'), current.ip, (ip) => setOption({ip}))}
+                {this.helper.makeIntField(tr('Mixer port'), current.port, (port) => setOption({port}))}
             </>}
         </div>;
     }

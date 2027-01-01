@@ -1,5 +1,6 @@
 import * as path from "path";
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {DroppedFile} from "../../common/IPCConstantsToMain";
 import {ChannelID, ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {MediaFileType, PlayerActivity} from "../../common/MediaTypes";
@@ -114,16 +115,16 @@ export class PlayerState {
     }
 
     public async startPlaying(): Promise<void> {
-        if (this.currentFile === null) {
+        if (!this.currentFile) {
             ipcs.misc.openGenericToast(
-                "Media", "Please select a media file using drag&drop", ToastSeverity.info, "media",
+                tr('Media'), tr('Please select a media file using drag&drop'), ToastSeverity.info, "media",
             );
             return;
         }
         if (this.state !== PlayerActivity.idle) {
             ipcs.misc.openGenericToast(
-                "Media",
-                "A media file is currently playing, stop it before starting it again",
+                tr('Media'),
+                tr('A media file is currently playing, stop it before starting it again'),
                 ToastSeverity.info,
                 "media",
             );
@@ -136,8 +137,10 @@ export class PlayerState {
     }
 
     public stopPlaying(): void {
-        if (this.currentFile === null || this.state === PlayerActivity.idle) {
-            ipcs.misc.openGenericToast("Media", "No media file is currently playing", ToastSeverity.info, "media");
+        if (!this.currentFile || this.state === PlayerActivity.idle) {
+            ipcs.misc.openGenericToast(
+                tr('Media'), tr('No media file is currently playing'), ToastSeverity.info, "media",
+            );
             return;
         }
         if (this.stopCallback) {
@@ -176,7 +179,7 @@ export class PlayerState {
     // start" semantics where the caller has already handled the actual pause/seek side effects
     // itself and just needs the generic bookkeeping to catch up, without re-invoking pauseCallback.
     public forcePaused(): void {
-        if (this.currentFile === null) {
+        if (!this.currentFile) {
             return;
         }
         this.setState(PlayerActivity.paused);
@@ -244,6 +247,8 @@ export async function loadMediaFile(file: DroppedFile): Promise<void> {
     } else if (extension === "dmp" || extension === "sid") {
         await loadSidFile(file);
     } else {
-        ipcs.misc.openGenericToast('Media', "Unknown extension: " + extension, ToastSeverity.warning, 'unknown-extension');
+        ipcs.misc.openGenericToast(
+            tr('Media'), tr('Unknown extension: {extension}', {extension}), ToastSeverity.warning, 'unknown-extension',
+        );
     }
 }

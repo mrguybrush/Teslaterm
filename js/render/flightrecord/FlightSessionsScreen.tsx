@@ -2,6 +2,7 @@ import React from "react";
 import {Button, Form, Modal, Table} from "react-bootstrap";
 import {PencilSquare} from "react-bootstrap-icons";
 import {FlightSessionInfo} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {FRDisplayData} from "../connect/ConnectScreen";
@@ -48,9 +49,9 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
     public render(): React.ReactNode {
         return <div className={'fx-page'}>
             <header className={'fx-page-head'}>
-                <h1>Flight sessions</h1>
+                <h1>{tr('Flight sessions')}</h1>
                 <span className={'fx-top-spacer'}/>
-                <Button variant={'secondary'} onClick={this.props.close}>Close</Button>
+                <Button variant={'secondary'} onClick={this.props.close}>{tr('Close')}</Button>
             </header>
             <main className={'fx-card fx-page-list'}>{this.makeTable()}</main>
             {this.makeDeleteModal()}
@@ -64,17 +65,17 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
     private makeTable() {
         if (this.state.sessions.length === 0) {
             return <div className={'fx-empty'}>
-                <b>No recorded sessions yet</b>
-                Press Record at the top of the control screen to start one.
+                <b>{tr('No recorded sessions yet')}</b>
+                {tr('Press Record at the top of the control screen to start one.')}
             </div>;
         }
         return <Table hover>
             <thead>
             <tr>
-                <th>Name</th>
-                <th>Start</th>
-                <th>Coil</th>
-                <th>Duration</th>
+                <th>{tr('Name')}</th>
+                <th>{tr('Start')}</th>
+                <th>{tr('Coil')}</th>
+                <th>{tr('Duration')}</th>
                 <th/>
             </tr>
             </thead>
@@ -117,23 +118,23 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
                             }
                         }}
                     />
-                    : <span title={'Click to rename'}>
-                        {session.name || <em className={'tt-flight-sessions-unnamed'}>Unnamed</em>}{' '}
+                    : <span title={tr('Click to rename')}>
+                        {session.name || <em className={'tt-flight-sessions-unnamed'}>{tr('Unnamed')}</em>}{' '}
                         <PencilSquare className={'tt-flight-sessions-rename-icon'}/>
                     </span>}
             </td>
             <td>{formatDate(session.startIso)}</td>
-            <td>{session.coilName || ('Coil ' + session.coil)}</td>
+            <td>{session.coilName || tr('Coil {id}', {id: session.coil})}</td>
             <td>{formatDuration(session.durationMs)}</td>
             <td className={'fx-row-actions'}>
                 <Button size={'sm'} variant={'primary'} onClick={stop(() => this.viewSession(session))}>
-                    View
+                    {tr('View')}
                 </Button>
                 <Button size={'sm'} variant={'secondary'} onClick={stop(() => this.exportSession(session))}>
-                    Export
+                    {tr('Export')}
                 </Button>
                 <Button size={'sm'} variant={'outline-danger'} onClick={stop(() => this.setState({pendingDelete: session}))}>
-                    Delete
+                    {tr('Delete')}
                 </Button>
             </td>
         </tr>;
@@ -175,14 +176,14 @@ export class FlightSessionsScreen extends TTComponent<FlightSessionsScreenProps,
         };
         return <Modal show={this.state.pendingDelete !== undefined} onHide={cancel} centered>
             <Modal.Header>
-                <Modal.Title>Delete session</Modal.Title>
+                <Modal.Title>{tr('Delete session')}</Modal.Title>
             </Modal.Header>
             <Modal.Body>
-                This flight recording will be permanently deleted.
+                {tr('This flight recording will be permanently deleted.')}
             </Modal.Body>
             <Modal.Footer>
-                <Button variant="secondary" onClick={cancel}>Cancel</Button>
-                <Button variant="danger" onClick={confirmDelete}>Delete</Button>
+                <Button variant="secondary" onClick={cancel}>{tr('Cancel')}</Button>
+                <Button variant="danger" onClick={confirmDelete}>{tr('Delete')}</Button>
             </Modal.Footer>
         </Modal>;
     }

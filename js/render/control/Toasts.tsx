@@ -1,5 +1,6 @@
 import React from "react";
 import {Toast, ToastContainer} from "react-bootstrap";
+import {tr} from "../../common/i18n";
 import {ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {TTComponent} from "../TTComponent";
 import {ShownToastData} from "./ToastManager";
@@ -28,7 +29,7 @@ export class Toasts extends TTComponent<ToastsProps, {}> {
         >
             <Toast.Header>
                 <div className={'me-auto'}>{data.title}</div>
-                {data.occurrences > 1 && <small>Seen {data.occurrences} times</small>}
+                {data.occurrences > 1 && <small>{tr('Seen {count} times', {count: data.occurrences})}</small>}
             </Toast.Header>
             <Toast.Body>{data.message}</Toast.Body>
         </Toast>;

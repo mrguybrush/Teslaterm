@@ -2,6 +2,7 @@ import React from "react";
 import {CloseButton, Nav, Tab} from "react-bootstrap";
 import {ArrowCounterclockwise, PauseFill, PlayFill} from "react-bootstrap-icons";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {MediaFileType, PlayerActivity} from "../../../common/MediaTypes";
 import {isShownAsTrace} from "../../../common/TelemetryVisibility";
 import {
@@ -143,7 +144,7 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
             <Nav variant="tabs">
                 <Nav.Item key={0}>
                     <Nav.Link eventKey={0} href="#">
-                        Telemetry
+                        {tr('Telemetry')}
                     </Nav.Link>
                 </Nav.Item>
                 {Oscilloscope.numbersTo(this.state.controlledDraws.length).map((i) => this.makeControlledTab(i))}
@@ -186,8 +187,8 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
                     type={'button'}
                     className={'fx-icon-btn'}
                     aria-pressed={held !== undefined}
-                    aria-label={'Hold display'}
-                    title={held ? 'Continue live display' : 'Hold the display. Telemetry keeps being recorded.'}
+                    aria-label={tr('Hold display')}
+                    title={held ? tr('Continue live display') : tr('Hold the display. Telemetry keeps being recorded.')}
                     onClick={() => this.setState((state) => (
                         {heldTraces: state.heldTraces ? undefined : state.traces}
                     ))}
@@ -195,8 +196,8 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
                 <button
                     type={'button'}
                     className={'fx-icon-btn'}
-                    aria-label={'Reset min and max'}
-                    title={'Reset min and max'}
+                    aria-label={tr('Reset min and max')}
+                    title={tr('Reset min and max')}
                     onClick={() => this.setState((state) => (
                         {traces: state.traces.map((t) => t && t.withClearedStats())}
                     ))}
@@ -210,10 +211,10 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
             <div className={'fx-glass'}>
                 <Traces traces={shown.filter((t) => !hidden.has(t.config.name))}/>
                 {shown.length === 0 && <div className={'fx-glass-note'}>
-                    <b>No signal</b>
-                    Curves appear as soon as the coil sends telemetry.
+                    <b>{tr('No signal')}</b>
+                    {tr('Curves appear as soon as the coil sends telemetry.')}
                 </div>}
-                {held && <span className={'fx-hold'}>Hold</span>}
+                {held && <span className={'fx-hold'}>{tr('Hold')}</span>}
             </div>
         </div>;
     }
@@ -246,7 +247,7 @@ export class Oscilloscope extends TTComponent<OscilloscopeProps, OscilloscopeSta
         const newControlled = [...oldDraws];
         const oldProps = newControlled[newControlled.length - 1];
         if (newControlled.length === 0) {
-            newControlled.push({commandList: [], title: 'Unknown'});
+            newControlled.push({commandList: [], title: tr('Unknown')});
         }
         const withNewCommand = [...oldProps.commandList, newCommand];
         newControlled[newControlled.length - 1] = {commandList: withNewCommand, title: oldProps.title};

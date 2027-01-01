@@ -1,6 +1,7 @@
 import fs from "fs";
 import JSZip from "jszip";
 import {InitialFRState, FRDisplayEventType, ParsedEvent, FlightEventType} from "../../../common/FlightRecorderTypes";
+import {tr} from "../../../common/i18n";
 import {MeterConfig} from "../../../common/IPCConstantsToRenderer";
 import {synthTypeToString} from "../../../common/MediaTypes";
 import {TelemetryFrame} from "../../../common/TelemetryTypes";
@@ -128,7 +129,7 @@ function makeStringSafe(unsafe: string): string {
 
 function describeTelemetry(frame: TelemetryFrame, appID: number): string {
     // TODO
-    return 'Telemetry on ' + appID + ': ' + JSON.stringify(frame);
+    return tr('Telemetry on {id}: {data}', {data: JSON.stringify(frame), id: appID});
 }
 
 export function parseEventsForDisplay(
@@ -146,7 +147,9 @@ export function parseEventsForDisplay(
         for (const parser of telemetryParsers) {
             for (const frame of parser.primeFromKnownMeters(initialMeterConfig)) {
                 humanEvents.push({
-                    desc: 'Carried over from before the recording started: ' + JSON.stringify(frame),
+                    desc: tr(
+                        'Carried over from before the recording started: {data}', {data: JSON.stringify(frame)},
+                    ),
                     frame,
                     time: seedTime,
                     toUD3: false,
@@ -192,50 +195,62 @@ export function parseEventsForDisplay(
                 printed = cleanFormatting(printed);
                 printed = makeStringSafe(printed);
                 humanEvents.push({
-                    ...baseEvent, desc: 'Data on terminal ' + appID + ':\n', printed, type: FRDisplayEventType.terminal_data,
+                    ...baseEvent,
+                    desc: tr('Data on terminal {id}:', {id: appID}) + '\n',
+                    printed,
+                    type: FRDisplayEventType.terminal_data,
                 });
             }
         } else if (appID === UD3MinIDs.FEATURE && !minEvent.toUD3) {
             humanEvents.push({
-                ...baseEvent, desc: 'Feature support: ' + toSafeString(frame.payload), type: FRDisplayEventType.feature_sync,
+                ...baseEvent,
+                desc: tr('Feature support: {data}', {data: toSafeString(frame.payload)}),
+                type: FRDisplayEventType.feature_sync,
             });
         } else if (appID === UD3MinIDs.SOCKET && minEvent.toUD3) {
             const id = frame.payload[0];
-            const type = frame.payload[1] ? 'Starting' : 'Stopping';
+            const data = toSafeString(frame.payload.slice(2, frame.payload.length - 1));
             humanEvents.push({
                 ...baseEvent,
-                desc: `${type} terminal ${id}: ${toSafeString(frame.payload.slice(2, frame.payload.length - 1))}`,
+                desc: frame.payload[1] ?
+                    tr('Starting terminal {id}: {data}', {data, id}) :
+                    tr('Stopping terminal {id}: {data}', {data, id}),
                 type: FRDisplayEventType.terminal_start_stop,
             });
         } else if (appID === UD3MinIDs.SYNTH && minEvent.toUD3 && frame.payload.length === 1) {
             let desc;
             if (frame.payload[0] === SYNTH_CMD_FLUSH) {
-                desc = 'Synth flush';
+                desc = tr('Synth flush');
             } else {
-                desc = 'Setting synth to ' + synthTypeToString(frame.payload[0]);
+                desc = tr('Setting synth to {name}', {name: synthTypeToString(frame.payload[0])});
             }
             humanEvents.push({...baseEvent, desc, type: FRDisplayEventType.set_synth});
         } else if (appID === UD3MinIDs.SID || appID === UD3MinIDs.MEDIA) {
             // TODO put MIDI; SID data and flow control somewhere!
         } else if (appID === UD3MinIDs.EVENT && minEvent.toUD3) {
             if (frame.payload.length === 1 && frame.payload[0] === EVENT_GET_INFO) {
-                humanEvents.push({...baseEvent, desc: `Request for UD3 info`, type: FRDisplayEventType.event_info});
+                humanEvents.push({...baseEvent, desc: tr('Request for UD3 info'), type: FRDisplayEventType.event_info});
             } else {
                 humanEvents.push({
-                    ...baseEvent, desc: `Unknown event request: ${frame.payload}`, type: FRDisplayEventType.event_info,
+                    ...baseEvent,
+                    desc: tr('Unknown event request: {data}', {data: String(frame.payload)}),
+                    type: FRDisplayEventType.event_info,
                 });
             }
         } else if (appID === UD3MinIDs.EVENT && !minEvent.toUD3) {
             humanEvents.push({
                 ...baseEvent,
-                desc: `UD3 info received`,
+                desc: tr('UD3 info received'),
                 infoObject: parseEventInfo(frame.payload),
                 type: FRDisplayEventType.event_info,
             });
         } else {
             humanEvents.push({
                 ...baseEvent,
-                desc: `Unexpected ID ${frame.id_control} (${appID}), payload ${frame.payload}`,
+                desc: tr(
+                    'Unexpected ID {id} ({app}), payload {data}',
+                    {app: appID, data: String(frame.payload), id: frame.id_control},
+                ),
                 type: FRDisplayEventType.unknown,
             });
         }

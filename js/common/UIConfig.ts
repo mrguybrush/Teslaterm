@@ -1,3 +1,4 @@
+import {Language} from "./i18n";
 import {ConnectionPreset} from "./IPCConstantsToRenderer";
 import {VolumeSetting} from "./MixerTypes";
 import {AdvancedOptions} from "./Options";
@@ -21,6 +22,7 @@ export interface SyncedUIConfig {
     connectionPresets: ConnectionPreset[];
     autonomousPresets: AutonomousPreset[];
     darkMode: boolean;
+    language: Language;
     centralTelemetry: string[];
     midiPrograms: string[];
     // Record a webcam video (with audio) alongside each flight recording session.

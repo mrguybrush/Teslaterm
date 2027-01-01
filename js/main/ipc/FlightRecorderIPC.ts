@@ -1,6 +1,7 @@
 import {dialog} from "electron";
 import * as fs from "fs";
 import * as path from "path";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {FlightVideoMeta, videoMetaPathForSession, videoPathForSession} from "../../common/FlightVideoPaths";
 import {FRFullListPayload, IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
@@ -87,7 +88,7 @@ export class FlightRecorderIPC {
     private async exportSession(filename: string) {
         const result = await dialog.showSaveDialog(mainWindow, {
             defaultPath: path.basename(filename),
-            filters: [{extensions: ['zip'], name: 'Flight recording'}],
+            filters: [{extensions: ['zip'], name: tr('Flight recording')}],
         });
         if (!result.canceled && result.filePath) {
             await fs.promises.copyFile(filename, result.filePath);
@@ -97,7 +98,7 @@ export class FlightRecorderIPC {
     private async requestVideoSavePath(suggestedName: string) {
         const result = await dialog.showSaveDialog(mainWindow, {
             defaultPath: suggestedName,
-            filters: [{extensions: ['mp4'], name: 'Video'}],
+            filters: [{extensions: ['mp4'], name: tr('Video')}],
         });
         this.processIPC.send(
             IPC_CONSTANTS_TO_RENDERER.flightRecorder.videoSavePath,

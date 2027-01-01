@@ -2,6 +2,7 @@ import React from "react";
 import {Form} from "react-bootstrap";
 import {PlayFill, StopFill, Trash} from "react-bootstrap-icons";
 import {CoilID} from "../../common/constants";
+import {TextKey, tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {MidiRecording} from "../../common/MidiPlaylistTypes";
@@ -144,7 +145,7 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 // (root, scale, density, range, randomness) so it stays quick to dial in rather than becoming its
 // own sub-app. Everything else about the algorithm (rest chance, note hold length, step size) is a
 // fixed internal choice, not exposed as a knob.
-const SCALES: Record<string, { label: string, intervals: number[] }> = {
+const SCALES: Record<string, { label: TextKey, intervals: number[] }> = {
     major: {intervals: [0, 2, 4, 5, 7, 9, 11], label: 'Major'},
     minor: {intervals: [0, 2, 3, 5, 7, 8, 10], label: 'Minor'},
     pentatonicMajor: {intervals: [0, 2, 4, 7, 9], label: 'Pentatonic major'},
@@ -172,7 +173,7 @@ const AUTONOMOUS_DROID_MODE_DEFAULT = false;
 
 // 10 starting points covering a spread of moods - all just combinations of the same 5 parameters
 // (plus droid mode and the shared BPM), nothing these presets do couldn't be dialed in by hand.
-const BUILT_IN_AUTONOMOUS_PRESETS: AutonomousPreset[] = [
+const BUILT_IN_AUTONOMOUS_PRESETS: Array<AutonomousPreset & { name: TextKey }> = [
     {bpm: 70, density: 1, droidMode: false, name: 'Epic', randomness: 0.25, rangeOctaves: 3, root: 2, scale: 'minor'},
     {bpm: 160, density: 5, droidMode: true, name: 'Droid', randomness: 0.8, rangeOctaves: 1, root: 0, scale: 'chromatic'},
     {bpm: 60, density: 0.5, droidMode: false, name: 'Calm', randomness: 0.15, rangeOctaves: 2, root: 0, scale: 'pentatonicMajor'},
@@ -467,8 +468,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 this.waitingForSavedRecording = false;
                 this.setState({
                     midiRecordStatus: result.filename
-                        ? `Saved to the MIDI playlist archive as "${result.filename}"`
-                        : `Saving failed: ${result.error}`,
+                        ? tr('Saved to the MIDI playlist archive as "{name}"', {name: result.filename})
+                        : tr('Saving failed: {error}', {error: result.error}),
                 });
             }
         });
@@ -1150,7 +1151,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             this.setState({lastMidiRecording: recording});
             processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveRecording, recording);
         } else {
-            this.setState({midiRecordStatus: 'Nothing was played, no file saved'});
+            this.setState({midiRecordStatus: tr('Nothing was played, no file saved')});
         }
     }
 
@@ -1583,28 +1584,28 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 <Form.Check
                     type={'switch'}
                     id={'piano-active-toggle'}
-                    label={'Piano active'}
-                    title={'Play with the computer keyboard. Keeps working after switching to another tab.'}
+                    label={tr('Piano active')}
+                    title={tr('Play with the computer keyboard. Keeps working after switching to another tab.')}
                     checked={this.props.active}
                     onChange={(ev) => this.props.setActive(ev.target.checked)}
                 />
                 <Form.Check
                     type={'switch'}
                     id={'piano-preview-mode'}
-                    label={this.state.previewMode ? 'Preview locally' : 'Sending to the coil'}
-                    title={'When on, keys play through this PC\'s speakers instead of the coil.'}
+                    label={this.state.previewMode ? tr('Preview locally') : tr('Sending to the coil')}
+                    title={tr('When on, keys play through this PC\'s speakers instead of the coil.')}
                     checked={this.state.previewMode}
                     onChange={(ev) => this.setState({previewMode: ev.target.checked})}
                 />
             </div>
-            <div className={'fx-tool-group'} role={'group'} aria-label={'Transpose'}>
-                {step('−12', 'One octave down', -OCTAVE_SEMITONES)}
-                {step('−1', 'One semitone down', -1)}
-                <span className={'tt-piano-transpose-value'} title={'Transposed by this many semitones'}>
+            <div className={'fx-tool-group'} role={'group'} aria-label={tr('Transpose')}>
+                {step('−12', tr('One octave down'), -OCTAVE_SEMITONES)}
+                {step('−1', tr('One semitone down'), -1)}
+                <span className={'tt-piano-transpose-value'} title={tr('Transposed by this many semitones')}>
                     {this.state.transpose > 0 ? '+' : ''}{this.state.transpose}
                 </span>
-                {step('+1', 'One semitone up', 1)}
-                {step('+12', 'One octave up', OCTAVE_SEMITONES)}
+                {step('+1', tr('One semitone up'), 1)}
+                {step('+12', tr('One octave up'), OCTAVE_SEMITONES)}
             </div>
             <div className={'fx-tool-group'}>
                 {this.makeBpmInput()}
@@ -1612,16 +1613,16 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     type={'button'}
                     className={'btn btn-secondary btn-sm'}
                     disabled={this.state.midiRecording}
-                    title={'Tap the tempo'}
+                    title={tr('Tap the tempo')}
                     onClick={() => this.tap()}
                 >
-                    Tap
+                    {tr('Tap')}
                 </button>
                 <Form.Select
                     size={'sm'}
                     style={{width: '5em'}}
-                    aria-label={'Time signature'}
-                    title={'Time signature - which beat in the bar the metronome accents.'}
+                    aria-label={tr('Time signature')}
+                    title={tr('Time signature - which beat in the bar the metronome accents.')}
                     value={this.state.beatsPerBar}
                     onChange={(ev) => this.setBeatsPerBar(Number(ev.target.value))}
                 >
@@ -1631,7 +1632,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     type={'switch'}
                     id={'piano-metronome'}
                     disabled={this.state.midiRecording}
-                    label={'Metronome'}
+                    label={tr('Metronome')}
                     checked={this.state.metronomeEnabled}
                     onChange={(ev) => this.setMetronomeEnabled(ev.target.checked)}
                 />
@@ -1639,8 +1640,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 <Form.Check
                     type={'checkbox'}
                     id={'piano-metronome-sound'}
-                    label={'Click'}
-                    title={'Audible click - local only, never sent to the coil.'}
+                    label={tr('Click')}
+                    title={tr('Audible click - local only, never sent to the coil.')}
                     checked={this.state.metronomeSoundEnabled}
                     onChange={(ev) => this.setMetronomeSoundEnabled(ev.target.checked)}
                 />
@@ -1649,7 +1650,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     }
 
     private makeBpmInput(id?: string) {
-        return <label className={'fx-unit-field'} title={'Tempo. Also drives slides, arpeggios and the count-in.'}>
+        return <label className={'fx-unit-field'} title={tr('Tempo. Also drives slides, arpeggios and the count-in.')}>
             <Form.Control
                 type={'number'}
                 size={'sm'}
@@ -1672,11 +1673,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 active: this.state.slideEnabled || this.state.arpeggioEnabled || this.state.beatRecordEnabled ||
                     this.state.absoluteChordKeys,
                 key: 'play',
-                name: 'Play',
+                name: tr('Play|module'),
             },
-            {key: 'record', name: 'Record', active: this.state.midiRecording || this.state.playingMidiRecording},
-            {key: 'loop', name: 'Loop', active: this.state.loopStationEnabled},
-            {key: 'auto', name: 'Auto', active: this.state.autonomousPlaying},
+            {key: 'record', name: tr('Record|module'), active: this.state.midiRecording || this.state.playingMidiRecording},
+            {key: 'loop', name: tr('Loop'), active: this.state.loopStationEnabled},
+            {key: 'auto', name: tr('Auto'), active: this.state.autonomousPlaying},
         ];
         return <div className={'fx-piano-modules'}>
             <div className={'fx-seg'} role={'tablist'}>
@@ -1705,13 +1706,13 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Check
                         type={'switch'}
                         id={'piano-slide-time'}
-                        label={'Slide time'}
+                        label={tr('Slide time')}
                         checked={this.state.slideEnabled}
                         onChange={(ev) => this.setState({slideEnabled: ev.target.checked})}
                     />
-                    <p>Glides from note to note</p>
+                    <p>{tr('Glides from note to note')}</p>
                 </div>
-                <label className={'fx-unit-field'} title={'Slide duration = beat length x this factor'}>
+                <label className={'fx-unit-field'} title={tr('Slide duration = beat length x this factor')}>
                     <Form.Control
                         type={'number'}
                         size={'sm'}
@@ -1722,7 +1723,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                         value={this.state.slideFactor}
                         onChange={(ev) => this.setSlideFactor(Number(ev.target.value))}
                     />
-                    beats
+                    {tr('beats')}
                 </label>
             </div>
             <div className={'fx-module-row'}>
@@ -1730,13 +1731,13 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Check
                         type={'switch'}
                         id={'piano-arpeggio'}
-                        label={'Arpeggio'}
+                        label={tr('Arpeggio')}
                         checked={this.state.arpeggioEnabled}
                         onChange={(ev) => this.setState({arpeggioEnabled: ev.target.checked})}
                     />
-                    <p>Major, with AltGr minor</p>
+                    <p>{tr('Major, with AltGr minor')}</p>
                 </div>
-                <label className={'fx-unit-field'} title={'Arpeggio notes per beat'}>
+                <label className={'fx-unit-field'} title={tr('Arpeggio notes per beat')}>
                     <Form.Control
                         type={'number'}
                         size={'sm'}
@@ -1747,7 +1748,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                         value={this.state.arpeggioNotesPerBeat}
                         onChange={(ev) => this.setArpeggioNotesPerBeat(Number(ev.target.value))}
                     />
-                    per beat
+                    {tr('per beat')}
                 </label>
             </div>
             <div className={'fx-module-row'}>
@@ -1755,23 +1756,23 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Check
                         type={'switch'}
                         id={'piano-beat-record'}
-                        label={'Beat Record'}
-                        title={'Records a press/release rhythm (with durations) that then repeats while a key is held - a custom arpeggio.'}
+                        label={tr('Beat Record')}
+                        title={tr('Records a press/release rhythm (with durations) that then repeats while a key is held - a custom arpeggio.')}
                         checked={this.state.beatRecordEnabled}
                         onChange={(ev) => this.setState({beatRecordEnabled: ev.target.checked})}
                     />
-                    <p>Repeats a tapped rhythm while a key is held</p>
+                    <p>{tr('Repeats a tapped rhythm while a key is held')}</p>
                 </div>
                 {this.state.beatRecordEnabled && <div className={'fx-tool-group'}>
                     <RecordButton active={this.state.recordingBeat} onClick={() => this.toggleBeatRecording()}>
-                        {this.state.recordingBeat ? 'Stop' : 'Record Beat'}
+                        {this.state.recordingBeat ? tr('Stop') : tr('Record Beat')}
                     </RecordButton>
                     {this.state.recordingBeat && <button
                         type={'button'}
                         className={'btn btn-primary btn-sm'}
                         onClick={() => this.tapBeat(true)}
                     >
-                        Tap
+                        {tr('Tap')}
                     </button>}
                 </div>}
             </div>
@@ -1780,25 +1781,25 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Check
                         type={'switch'}
                         id={'piano-absolute-chord-keys'}
-                        label={'Absolute chord keys'}
-                        title={'A-G play the same-named chord directly (key C plays a C chord) instead of following the normal keyboard layout. Hold AltGr for minor instead of major. Played as a block chord, or cycled one tone at a time if Arpeggio is also on.'}
+                        label={tr('Absolute chord keys')}
+                        title={tr('A-G play the same-named chord directly (key C plays a C chord) instead of following the normal keyboard layout. Hold AltGr for minor instead of major. Played as a block chord, or cycled one tone at a time if Arpeggio is also on.')}
                         checked={this.state.absoluteChordKeys}
                         onChange={(ev) => this.setState({absoluteChordKeys: ev.target.checked})}
                     />
-                    <p>Keys A to G play the chord of that name</p>
+                    <p>{tr('Keys A to G play the chord of that name')}</p>
                 </div>
             </div>
             <div className={'fx-module-row'}>
-                <span>Keyboard layout</span>
+                <span>{tr('Keyboard layout')}</span>
                 <Form.Select
                     size={'sm'}
                     style={{width: '11em'}}
-                    aria-label={'Keyboard layout'}
+                    aria-label={tr('Keyboard layout')}
                     value={this.state.layout}
                     onChange={(ev) => this.setState({layout: ev.target.value as KeyboardLayout})}
                 >
-                    <option value={'en'}>English (QWERTY)</option>
-                    <option value={'de'}>German (QWERTZ)</option>
+                    <option value={'en'}>{tr('English (QWERTY)')}</option>
+                    <option value={'de'}>{tr('German (QWERTZ)')}</option>
                 </Form.Select>
             </div>
         </>;
@@ -1809,11 +1810,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         const hasName = this.state.midiRecordName.trim().length > 0;
         const status = (() => {
             if (!recording) {
-                return this.state.midiRecordStatus || (hasName ? '' : 'Enter a file name to record');
+                return this.state.midiRecordStatus || (hasName ? '' : tr('Enter a file name to record'));
             } else if (this.state.midiRecordCountIn !== undefined) {
-                return 'Count-in...';
+                return tr('Count-in...');
             } else {
-                return 'Recording - play now';
+                return tr('Recording - play now');
             }
         })();
         return <>
@@ -1821,22 +1822,22 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 type={'text'}
                 size={'sm'}
                 id={'piano-midi-record-name'}
-                aria-label={'File name'}
-                placeholder={'File name'}
+                aria-label={tr('File name')}
+                placeholder={tr('File name')}
                 maxLength={100}
                 disabled={recording}
                 value={this.state.midiRecordName}
                 onChange={(ev) => this.setState({midiRecordName: ev.target.value, midiRecordStatus: ''})}
             />
             <div className={'fx-module-row'}>
-                <span>Tempo</span>
+                <span>{tr('Tempo')}</span>
                 {this.makeBpmInput('piano-midi-record-bpm')}
             </div>
             <Form.Check
                 type={'switch'}
                 id={'piano-midi-record-metronome'}
-                label={'Metronome while recording'}
-                title={'The 4-beat count-in is always audible. Clicks are never sent to the coil.'}
+                label={tr('Metronome while recording')}
+                title={tr('The 4-beat count-in is always audible. Clicks are never sent to the coil.')}
                 checked={this.state.midiRecordMetronome}
                 onChange={(ev) => this.setState({midiRecordMetronome: ev.target.checked})}
             />
@@ -1847,39 +1848,39 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     disabled={!recording && !hasName}
                     onClick={() => recording ? this.stopMidiRecording() : this.startMidiRecording()}
                 >
-                    {recording ? 'Stop & save' : 'Record'}
+                    {recording ? tr('Stop & save') : tr('Record')}
                 </RecordButton>
                 {this.state.lastMidiRecording && <button
                     type={'button'}
                     id={'piano-midi-record-play'}
                     className={'btn btn-secondary btn-sm'}
-                    title={'Plays the last recording, locally or on the coil depending on the preview switch'}
+                    title={tr('Plays the last recording, locally or on the coil depending on the preview switch')}
                     disabled={recording || (!this.state.playingMidiRecording && this.interactionBlocked())}
                     onClick={() => this.state.playingMidiRecording ? this.stopMidiPlayback() : this.startMidiPlayback()}
                 >
                     {this.state.playingMidiRecording ? <StopFill/> : <PlayFill/>}
-                    {this.state.playingMidiRecording ? ' Stop' : ' Play'}
+                    {' '}{this.state.playingMidiRecording ? tr('Stop') : tr('Play')}
                 </button>}
             </div>
             <p id={'piano-midi-record-status'} role={'status'}>{status}</p>
-            {!recording && <p>Starts after a count-in of four beats. The file ends up in the MIDI playlist archive.</p>}
+            {!recording && <p>{tr('Starts after a count-in of four beats. The file ends up in the MIDI playlist archive.')}</p>}
         </>;
     }
 
     private makeLoopStation(): React.ReactNode {
         const recordLabel = this.state.loopRecording
-            ? 'Recording'
-            : (this.state.loopLengthMs === undefined ? 'Record' : 'Overdub');
+            ? tr('Recording')
+            : (this.state.loopLengthMs === undefined ? tr('Record') : tr('Overdub'));
         return <>
             <Form.Check
                 type={'switch'}
                 id={'piano-loop-station'}
-                label={'Loop Station'}
+                label={tr('Loop Station')}
                 checked={this.state.loopStationEnabled}
                 onChange={(ev) => this.setLoopStationEnabled(ev.target.checked)}
             />
             {!this.state.loopStationEnabled && <p>
-                Records what you play and repeats it, with as many layers on top as you like.
+                {tr('Records what you play and repeats it, with as many layers on top as you like.')}
             </p>}
             {this.state.loopStationEnabled && <div className={'fx-tool-group'}>
                 <RecordButton active={this.state.loopRecording} onClick={() => this.toggleLoopRecording()}>
@@ -1891,14 +1892,17 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     disabled={this.state.loopLayersView.length === 0}
                     onClick={() => this.resetLoopStation()}
                 >
-                    Clear all
+                    {tr('Clear all')}
                 </button>
                 {this.state.loopLengthMs !== undefined &&
                     <span className={'fx-num'}>{(this.state.loopLengthMs / 1000).toFixed(1)} s</span>}
             </div>}
             {this.state.loopStationEnabled && this.state.loopLayersView.map((layer, index) => (
                 <div key={layer.id} className={'fx-module-row tt-piano-loop-layer' + (layer.muted ? ' muted' : '')}>
-                    <span>Layer {index + 1} <small>{layer.noteCount} notes</small></span>
+                    <span>
+                        {tr('Layer {number}', {number: index + 1})}{' '}
+                        <small>{tr('{count} notes', {count: layer.noteCount})}</small>
+                    </span>
                     <div className={'fx-tool-group'}>
                         <button
                             type={'button'}
@@ -1906,13 +1910,13 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                             aria-pressed={layer.muted}
                             onClick={() => this.toggleLayerMute(layer.id)}
                         >
-                            {layer.muted ? 'Unmute' : 'Mute'}
+                            {layer.muted ? tr('Unmute') : tr('Mute')}
                         </button>
                         <button
                             type={'button'}
                             className={'fx-icon-btn small danger'}
-                            title={`Delete layer ${index + 1}`}
-                            aria-label={`Delete layer ${index + 1}`}
+                            title={tr('Delete layer {number}', {number: index + 1})}
+                            aria-label={tr('Delete layer {number}', {number: index + 1})}
                             onClick={() => this.deleteLayer(layer.id)}
                         >
                             <Trash/>
@@ -1945,7 +1949,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 <Form.Check
                     type={'switch'}
                     id={'piano-autonomous-enabled'}
-                    label={'Autonomous mode'}
+                    label={tr('Autonomous mode')}
                     checked={this.state.autonomousEnabled}
                     onChange={(ev) => this.setAutonomousEnabled(ev.target.checked)}
                 />
@@ -1954,18 +1958,18 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     className={'btn btn-sm ' + (this.state.autonomousPlaying ? 'btn-secondary' : 'btn-primary')}
                     onClick={() => this.toggleAutonomousPlaying()}
                 >
-                    {this.state.autonomousPlaying ? <><StopFill/> Stop</> : <><PlayFill/> Play</>}
+                    {this.state.autonomousPlaying ? <><StopFill/> {tr('Stop')}</> : <><PlayFill/> {tr('Play')}</>}
                 </button>}
             </div>
             {!this.state.autonomousEnabled && <p>
-                Makes up its own melody. No key presses needed once Play is pressed.
+                {tr('Makes up its own melody. No key presses needed once Play is pressed.')}
             </p>}
             {this.state.autonomousEnabled && <>
-                {field('Preset', <div className={'fx-tool-group'}>
+                {field(tr('Preset'), <div className={'fx-tool-group'}>
                     <Form.Select
                         size={'sm'}
                         style={{width: '10.5em'}}
-                        aria-label={'Preset'}
+                        aria-label={tr('Preset')}
                         value={this.state.autonomousPresetName}
                         onChange={(ev) => {
                             const preset = [...BUILT_IN_AUTONOMOUS_PRESETS, ...this.props.autonomousPresets]
@@ -1975,11 +1979,13 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                             }
                         }}
                     >
-                        <option value={''}>Custom</option>
-                        <optgroup label={'Built-in'}>
-                            {BUILT_IN_AUTONOMOUS_PRESETS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                        <option value={''}>{tr('Custom')}</option>
+                        <optgroup label={tr('Built-in')}>
+                            {BUILT_IN_AUTONOMOUS_PRESETS.map((p) => (
+                                <option key={p.name} value={p.name}>{tr(p.name)}</option>
+                            ))}
                         </optgroup>
-                        {this.props.autonomousPresets.length > 0 && <optgroup label={'Saved'}>
+                        {this.props.autonomousPresets.length > 0 && <optgroup label={tr('Saved|presets')}>
                             {this.props.autonomousPresets.map((p) => (
                                 <option key={p.name} value={p.name}>{p.name}</option>
                             ))}
@@ -1988,18 +1994,18 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     {this.props.autonomousPresets.some((p) => p.name === this.state.autonomousPresetName) && <button
                         type={'button'}
                         className={'fx-icon-btn small danger'}
-                        title={'Delete preset'}
-                        aria-label={'Delete preset'}
+                        title={tr('Delete preset')}
+                        aria-label={tr('Delete preset')}
                         onClick={() => this.deleteAutonomousPreset(this.state.autonomousPresetName)}
                     >
                         <Trash/>
                     </button>}
                 </div>)}
-                {field('Scale', <div className={'fx-tool-group'}>
+                {field(tr('Scale|music'), <div className={'fx-tool-group'}>
                     <Form.Select
                         size={'sm'}
                         style={{width: '4.8em'}}
-                        aria-label={'Root note'}
+                        aria-label={tr('Root note')}
                         value={this.state.autonomousRoot}
                         onChange={(ev) => this.setState({autonomousRoot: Number(ev.target.value)})}
                     >
@@ -2008,34 +2014,34 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Select
                         size={'sm'}
                         style={{width: '8.5em'}}
-                        aria-label={'Scale'}
+                        aria-label={tr('Scale|music')}
                         value={this.state.autonomousScale}
                         onChange={(ev) => this.setState({autonomousScale: ev.target.value as AutonomousScale})}
                     >
                         {Object.entries(SCALES).map(([key, scale]) => (
-                            <option key={key} value={key}>{scale.label}</option>
+                            <option key={key} value={key}>{tr(scale.label)}</option>
                         ))}
                     </Form.Select>
                 </div>)}
                 {number(
-                    'Notes per beat', this.state.autonomousDensity,
+                    tr('Notes per beat'), this.state.autonomousDensity,
                     AUTONOMOUS_DENSITY_MIN, AUTONOMOUS_DENSITY_MAX, AUTONOMOUS_DENSITY_STEP,
                     (autonomousDensity) => this.setState({autonomousDensity}),
                 )}
                 {number(
-                    'Range in octaves', this.state.autonomousRangeOctaves,
+                    tr('Range in octaves'), this.state.autonomousRangeOctaves,
                     AUTONOMOUS_RANGE_OCTAVES_MIN, AUTONOMOUS_RANGE_OCTAVES_MAX, 1,
                     (autonomousRangeOctaves) => this.setState({autonomousRangeOctaves}),
                 )}
                 {number(
-                    'Randomness, 0 to 1', this.state.autonomousRandomness, 0, 1, AUTONOMOUS_RANDOMNESS_STEP,
+                    tr('Randomness, 0 to 1'), this.state.autonomousRandomness, 0, 1, AUTONOMOUS_RANDOMNESS_STEP,
                     (autonomousRandomness) => this.setState({autonomousRandomness}),
                 )}
                 <Form.Check
                     type={'switch'}
                     id={'piano-autonomous-droid'}
-                    label={'Droid mode'}
-                    title={'Glides continuously between notes instead of retriggering discretely, for an R2D2-style warble.'}
+                    label={tr('Droid mode')}
+                    title={tr('Glides continuously between notes instead of retriggering discretely, for an R2D2-style warble.')}
                     checked={this.state.autonomousDroidMode}
                     onChange={(ev) => this.setState({autonomousDroidMode: ev.target.checked})}
                 />
@@ -2043,7 +2049,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     <Form.Control
                         type={'text'}
                         size={'sm'}
-                        placeholder={'New preset name'}
+                        placeholder={tr('New preset name')}
                         value={this.state.newAutonomousPresetName}
                         onChange={(ev) => this.setState({newAutonomousPresetName: ev.target.value})}
                     />
@@ -2053,7 +2059,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                         disabled={this.state.newAutonomousPresetName.trim().length === 0}
                         onClick={() => this.saveAutonomousPreset()}
                     >
-                        Save preset
+                        {tr('Save preset')}
                     </button>
                 </div>
             </>}

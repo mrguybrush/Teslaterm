@@ -1,4 +1,5 @@
 import {CoilID, UD3AlarmLevel} from '../../../common/constants';
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil} from '../../../common/IPCConstantsToMain';
 import {
     getToRenderIPCPerCoil,
@@ -42,7 +43,9 @@ export function addAlarm(coil: CoilID, alarm: UD3Alarm, skipToast: boolean) {
                     return ToastSeverity.error;
             }
         })();
-        const toastMessage = alarm.message + (alarm.value !== undefined ? ' | Value: ' + alarm.value : '');
-        ipcs.coilMisc(coil).openToast('UD3 alarm', toastMessage, severity, alarm.message);
+        const toastMessage = alarm.value !== undefined ?
+            tr('{message} | Value: {value}', {message: alarm.message, value: alarm.value}) :
+            alarm.message;
+        ipcs.coilMisc(coil).openToast(tr('UD3 alarm'), toastMessage, severity, alarm.message);
     }
 }

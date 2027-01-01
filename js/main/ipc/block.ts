@@ -1,3 +1,4 @@
+import {tr} from "../../common/i18n";
 import {DroppedFile} from "../../common/IPCConstantsToMain";
 import {ChannelID, ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {forEachCoil, getMixer, getOptionalUD3Connection} from "../connection/connection";
@@ -118,13 +119,13 @@ interface Program {
 // "Main" function
 export function loadVMS(file: DroppedFile) {
     try {
-        ipcs.misc.openGenericToast('VMS', "Load VMS file: " + file.name, ToastSeverity.info);
+        ipcs.misc.openGenericToast('VMS', tr('Load VMS file: {name}', {name: file.name}), ToastSeverity.info);
         const data = parseVMSToStructuredMap(file.bytes);
         const programs = parseProgramsFromStructure(data.getAsMap('MidiPrograms'));
         const totalBlocks = programs.map(
             p => p.maps.map(map => map.blocks.length).reduce((a, b) => a + b),
         ).reduce((a, b) => a + b);
-        ipcs.misc.openGenericToast('VMS', "Found " + totalBlocks + " blocks", ToastSeverity.info);
+        ipcs.misc.openGenericToast('VMS', tr('Found {count} blocks', {count: totalBlocks}), ToastSeverity.info);
         forEachCoil((coil) => {
             const connection = getOptionalUD3Connection(coil);
             if (connection) {
@@ -134,7 +135,7 @@ export function loadVMS(file: DroppedFile) {
         getMixer()?.setProgramsByVoice(new Map<ChannelID, number>());
         setUIConfig({midiPrograms: programs.map((p) => p.name)});
     } catch (e) {
-        ipcs.misc.openGenericToast('VMS', "Failed to load blocks: " + e, ToastSeverity.error);
+        ipcs.misc.openGenericToast('VMS', tr('Failed to load blocks: {error}', {error: e}), ToastSeverity.error);
         console.error(e);
     }
 }
@@ -373,22 +374,26 @@ function sendBlocks(programs: Program[], connection: UD3Connection, newFormat: b
     messages.push(buildFlush());
     sendVMSFramesToUD(connection, messages).catch((e) => {
         ipcs.coilMisc(connection.getCoil())
-            .openToast('VMS error', 'Failed to transmit VMS frames, check log for details', ToastSeverity.error);
+            .openToast(
+                tr('VMS error'), tr('Failed to transmit VMS frames, check log for details'), ToastSeverity.error,
+            );
         console.error('Sending VMS frames', e);
     });
 }
 
 async function sendVMSFramesToUD(connection: UD3Connection, messages: Buffer[]) {
     const showToast = (message: string) => {
-        ipcs.coilMisc(connection.getCoil()).openToast('VMS progress', message, ToastSeverity.info, 'vms-progress');
+        ipcs.coilMisc(connection.getCoil()).openToast(
+            tr('VMS progress'), message, ToastSeverity.info, 'vms-progress',
+        );
     };
     for (let i = 0; i < messages.length; ++i) {
         if (i === 0 || i % 10 === 9) {
-            showToast(`Transmitting frame ${i + 1} of ${messages.length}`);
+            showToast(tr('Transmitting frame {number} of {total}', {number: i + 1, total: messages.length}));
         }
         await connection.sendVMSFrame(messages[i]);
     }
-    showToast(`Transmitted ${messages.length} frames`);
+    showToast(tr('Transmitted {total} frames', {total: messages.length}));
 }
 
 // Magic numbers

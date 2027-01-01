@@ -1,5 +1,6 @@
 import React from "react";
 import {Button, Form} from "react-bootstrap";
+import {tr} from "../../common/i18n";
 import {TTComponent} from "../TTComponent";
 
 export interface FormPropsBase {
@@ -82,7 +83,7 @@ export class FormHelper {
 
     public makeBrowseButton(onClick: () => any) {
         return <Button variant={'secondary'} disabled={this.component.props.connecting} onClick={onClick}>
-            Show devices
+            {tr('Show devices')}
         </Button>;
     }
 

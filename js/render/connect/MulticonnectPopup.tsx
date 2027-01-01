@@ -1,4 +1,5 @@
 import {Button, Form, Modal} from "react-bootstrap";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {ConnectionPreset} from "../../common/IPCConstantsToRenderer";
 import {AdvancedOptions} from "../../common/Options";
@@ -34,10 +35,10 @@ export class MulticonnectPopup extends TTComponent<MulticonnectProps, Multiconne
         };
         const numSelected = this.getSelectedOptions().length;
         return <Modal show={this.props.visible} onHide={close} size={'lg'} centered>
-            <Modal.Header><Modal.Title>Show mode: connect several coils</Modal.Title></Modal.Header>
+            <Modal.Header><Modal.Title>{tr('Show mode: connect several coils')}</Modal.Title></Modal.Header>
             <Modal.Body className={'fx-multiconnect'}>
                 <div>
-                    <h3>Coils</h3>
+                    <h3>{tr('Coils')}</h3>
                     {this.props.presets.map((preset, i) => <Form.Check
                         type={'checkbox'}
                         key={preset.name}
@@ -49,7 +50,7 @@ export class MulticonnectPopup extends TTComponent<MulticonnectProps, Multiconne
                     />)}
                 </div>
                 <div>
-                    <h3>Options</h3>
+                    <h3>{tr('Options')}</h3>
                     <AdvancedOptionsForm
                         currentOptions={this.props.advanced}
                         setOptions={this.props.setAdvanced}
@@ -60,9 +61,9 @@ export class MulticonnectPopup extends TTComponent<MulticonnectProps, Multiconne
                 </div>
             </Modal.Body>
             <Modal.Footer>
-                <Button variant={'secondary'} onClick={close}>Cancel</Button>
+                <Button variant={'secondary'} onClick={close}>{tr('Cancel')}</Button>
                 <Button onClick={() => this.connect()} disabled={numSelected < 1}>
-                    {numSelected > 1 ? `Connect ${numSelected} coils` : 'Connect'}
+                    {numSelected > 1 ? tr('Connect {count} coils', {count: numSelected}) : tr('Connect')}
                 </Button>
             </Modal.Footer>
         </Modal>;

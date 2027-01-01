@@ -1,6 +1,7 @@
 import React from "react";
 import {Button} from "react-bootstrap";
 import {Speedometer2 as SpeedometerIcon} from "react-bootstrap-icons";
+import {tr} from "../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
@@ -61,7 +62,7 @@ export class TelemetryOverview extends TTComponent<CentralTelemetryProps, Centra
                     } else {
                         values[coilColumn] = undefined;
                     }
-                    newRows.push({name: value?.valueName || oldState.rows[i]?.name || "Invalid", values});
+                    newRows.push({name: value?.valueName || oldState.rows[i]?.name || tr('Invalid'), values});
                 });
                 return {rows: newRows};
             }),
@@ -82,12 +83,12 @@ export class TelemetryOverview extends TTComponent<CentralTelemetryProps, Centra
     }
 
     public render() {
-        return <section className={'fx-card fx-overview'} aria-label={'Coils'}>
+        return <section className={'fx-card fx-overview'} aria-label={tr('Coils')}>
             <div className={'fx-overview-coils'}>
                 {this.props.coils.map((coil, column) => this.renderCoil(coil, column))}
             </div>
             <Button variant={'secondary'} size={'sm'} onClick={() => this.openSelector()}>
-                <SpeedometerIcon/> Choose telemetry
+                <SpeedometerIcon/> {tr('Choose telemetry')}
             </Button>
             <TelemetrySelector
                 availableNames={this.state.allAvailableTelemetry}
@@ -104,10 +105,10 @@ export class TelemetryOverview extends TTComponent<CentralTelemetryProps, Centra
         return <article className={'fx-overview-coil'} key={coil.id}>
             <header>
                 <span className={'fx-lamp ' + phase.key}/>
-                <h3>{coil.name || 'Unknown'}</h3>
+                <h3>{coil.name || tr('Unknown')}</h3>
                 <span className={'fx-muted'}>{phase.word}</span>
             </header>
-            {values.length === 0 && <p className={'fx-muted'}>No telemetry chosen, or none received yet.</p>}
+            {values.length === 0 && <p className={'fx-muted'}>{tr('No telemetry chosen, or none received yet.')}</p>}
             <div className={'fx-overview-dials'}>
                 {values.map((row) => <Gauge
                     key={row.name}

@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER, ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {Script} from "../scripting";
@@ -25,7 +26,12 @@ export class ScriptingIPC {
 
     public async startScript() {
         if (this.currentScript === null) {
-            ipcs.misc.openGenericToast('Script', "Please select a script file using drag&drop first", ToastSeverity.info, 'no-script');
+            ipcs.misc.openGenericToast(
+                tr('Script'),
+                tr('Please select a script file using drag&drop first'),
+                ToastSeverity.info,
+                'no-script',
+            );
         } else {
             await this.currentScript.start();
         }
@@ -33,9 +39,19 @@ export class ScriptingIPC {
 
     public stopScript() {
         if (this.currentScript === null) {
-            ipcs.misc.openGenericToast('Script', "Please select a script file using drag&drop first", ToastSeverity.info, 'no-script');
+            ipcs.misc.openGenericToast(
+                tr('Script'),
+                tr('Please select a script file using drag&drop first'),
+                ToastSeverity.info,
+                'no-script',
+            );
         } else if (!this.currentScript.isRunning()) {
-            ipcs.misc.openGenericToast('Script', "The script can not be stopped since it isn't running", ToastSeverity.info, 'script-not-running');
+            ipcs.misc.openGenericToast(
+                tr('Script'),
+                tr('The script can not be stopped since it isn\'t running'),
+                ToastSeverity.info,
+                'script-not-running',
+            );
         } else {
             this.currentScript.cancel();
         }
@@ -46,7 +62,9 @@ export class ScriptingIPC {
             this.currentScript = await Script.create(data, jsName);
             ipcs.menu.setScriptName(jsName);
         } catch (e) {
-            ipcs.misc.openGenericToast('Script', "Failed to load script: " + e, ToastSeverity.error, 'failed-script-load');
+            ipcs.misc.openGenericToast(
+                tr('Script'), tr('Failed to load script: {error}', {error: e}), ToastSeverity.error, 'failed-script-load',
+            );
             console.log(e);
         }
     }

@@ -1,5 +1,6 @@
 import * as dgram from 'dgram';
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {MINDataBuffer} from "../../min/MINConstants";
 import {createUDPSocket} from "../udp_helper";
 import {MinConnection} from "./MinConnection";
@@ -13,7 +14,7 @@ class UDPMinConnection extends MinConnection {
     constructor(coil: CoilID, remotePort: number, remoteAddress: string) {
         super(coil);
         if (!(remotePort >= 0 && remotePort < 65536)) {
-            throw new Error("Invalid port " + remotePort);
+            throw new Error(tr('Invalid port {port}', {port: remotePort}));
         }
         this.remotePort = remotePort;
         this.remoteAddress = remoteAddress;

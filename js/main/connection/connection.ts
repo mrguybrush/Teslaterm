@@ -1,5 +1,6 @@
 import {CoilID, UD3ConnectionType} from "../../common/constants";
 import {FlightEventType} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {ConnectionStatus, ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {PlayerActivity} from "../../common/MediaTypes";
 import {AdvancedOptions} from "../../common/Options";
@@ -135,7 +136,9 @@ export function updateFast() {
     }
     if (allCoilsPermanentlyDisconnected() && media.media_state.state === PlayerActivity.playing) {
         ipcs.misc.openGenericToast(
-            'Stopping playback', 'All coil connected permanently lost, stopping playback', ToastSeverity.error,
+            tr('Stopping playback'),
+            tr('All coil connected permanently lost, stopping playback'),
+            ToastSeverity.error,
         );
         media.media_state.stopPlaying();
     }
@@ -197,7 +200,7 @@ export async function startSimulation(count: number) {
             await sleep(100 * i);
             await new Idle({
                 connectionType: UD3ConnectionType.simulated,
-                options: {midiDeviceName: `MidiSpule${i + 1}`, name: `Simulated Coil ${i + 1}`},
+                options: {midiDeviceName: `MidiSpule${i + 1}`, name: tr('Simulated Coil {number}', {number: i + 1})},
             }).connect(makeNewCoilID());
         }),
     );

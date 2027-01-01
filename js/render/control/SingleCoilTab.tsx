@@ -10,6 +10,7 @@ import {
     Terminal as TerminalIcon,
 } from "react-bootstrap-icons";
 import {CoilID} from "../../common/constants";
+import {TextKey, tr} from "../../common/i18n";
 import {ConnectionStatus, IUD3State} from "../../common/IPCConstantsToRenderer";
 import {TTConfig} from "../../common/TTConfig";
 import {SyncedUIConfig} from "../../common/UIConfig";
@@ -61,7 +62,7 @@ enum Tool {
     debug,
 }
 
-const TOOLS: Array<DockTool<Tool>> = [
+const TOOLS: Array<DockTool<Tool> & { name: TextKey }> = [
     {key: Tool.terminal, name: 'Terminal', icon: <TerminalIcon/>},
     {key: Tool.midi_playlist, name: 'MIDI Playlist', icon: <MusicNoteList/>},
     {key: Tool.piano, name: 'Piano', icon: <GridFill/>},
@@ -95,7 +96,7 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
         return (
             <div className={'fx-coil'}>
                 <MenuBar
-                    title={this.props.coilName || 'Unknown UD3'}
+                    title={this.props.coilName || tr('Unknown UD3')}
                     phase={phase}
                     connectionStatus={connectionStatus}
                     ttConfig={this.props.ttConfig}
@@ -116,9 +117,11 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                             <Oscilloscope coil={coil} voltagePhases={config.voltagePhases}/>
                         </div>
                         <ToolDock
-                            tools={TOOLS.map((tool) => (
-                                tool.key === Tool.piano ? {...tool, active: pianoActive} : tool
-                            ))}
+                            tools={TOOLS.map((tool) => ({
+                                ...tool,
+                                active: tool.key === Tool.piano && pianoActive,
+                                name: tr(tool.name),
+                            }))}
                             selected={this.state.tool}
                             select={(tool) => this.setState((old) => (
                                 {dockSize: old.dockSize === 'closed' ? 'normal' : old.dockSize, tool}

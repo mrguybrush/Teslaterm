@@ -1,4 +1,5 @@
 import {Button, Form, Modal} from "react-bootstrap";
+import {tr} from "../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
@@ -27,9 +28,9 @@ export class TelemetrySelector extends TTComponent<TelemetrySelectorProps, Telem
         const selected = this.getSelected();
         return (
             <Modal show={this.props.shown} onHide={() => this.close()} centered>
-                <Modal.Header><Modal.Title>Telemetry on the overview</Modal.Title></Modal.Header>
+                <Modal.Header><Modal.Title>{tr('Telemetry on the overview')}</Modal.Title></Modal.Header>
                 <Modal.Body className={'fx-check-grid'}>
-                    {this.props.availableNames.length === 0 && 'The coils have not reported any telemetry yet.'}
+                    {this.props.availableNames.length === 0 && tr('The coils have not reported any telemetry yet.')}
                     {this.props.availableNames.map((name) => <Form.Check
                         type={'checkbox'}
                         key={name}
@@ -42,8 +43,8 @@ export class TelemetrySelector extends TTComponent<TelemetrySelectorProps, Telem
                     />)}
                 </Modal.Body>
                 <Modal.Footer>
-                    <Button variant={'secondary'} onClick={() => this.close()}>Cancel</Button>
-                    <Button onClick={() => this.setAndClose()}>Show selected</Button>
+                    <Button variant={'secondary'} onClick={() => this.close()}>{tr('Cancel')}</Button>
+                    <Button onClick={() => this.setAndClose()}>{tr('Show selected')}</Button>
                 </Modal.Footer>
             </Modal>
         );

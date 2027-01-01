@@ -1,5 +1,6 @@
 import React from "react";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToRenderIPCPerCoil, MeterConfig, SetMeters} from "../../../common/IPCConstantsToRenderer";
 import {isShownAsDial} from "../../../common/TelemetryVisibility";
 import {TTComponent} from "../../TTComponent";
@@ -15,7 +16,7 @@ interface GaugeState {
 
 // For values arriving before (or without) a description of their meter
 function makePlaceholder(meterId: number): MeterConfig {
-    return {max: 10, meterId, min: 0, name: `Meter ${meterId}`, scale: 1};
+    return {max: 10, meterId, min: 0, name: tr('Meter {id}', {id: meterId}), scale: 1};
 }
 
 export class Gauges extends TTComponent<GaugesProps, GaugeState> {
@@ -52,7 +53,7 @@ export class Gauges extends TTComponent<GaugesProps, GaugeState> {
         // GDT panel's channels well past the dials), so entries can legitimately be missing.
         const shown = this.state.gauges.filter((p) => p !== undefined && isShownAsDial(p.config.name));
         if (shown.length === 0) {
-            return <div className={'fx-meters'}><div className={'fx-empty'}>Waiting for meters</div></div>;
+            return <div className={'fx-meters'}><div className={'fx-empty'}>{tr('Waiting for meters')}</div></div>;
         }
         return <div className={'fx-meters'}>
             {shown.map((p, i) => <Gauge {...p} holdPeak={true} key={p.config.meterId ?? i}/>)}

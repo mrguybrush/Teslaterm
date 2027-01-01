@@ -1,4 +1,5 @@
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {ChannelID} from "../../common/IPCConstantsToRenderer";
 import {MediaFileType} from "../../common/MediaTypes";
 import {
@@ -100,7 +101,7 @@ export class VolumeMap {
                 forEachCoil((coil) => result.push({
                     key: {coil},
                     // TODO do not reset on connection loss
-                    title: getOptionalUD3Connection(coil)?.getUDName() || `Coil ${coil}`,
+                    title: getOptionalUD3Connection(coil)?.getUDName() || tr('Coil {id}', {id: coil}),
                     volume: this.getVolumeSetting({coil}),
                 }));
                 return result;
@@ -174,7 +175,7 @@ export class VolumeMap {
             result.push({
                 key,
                 programID: channelPrograms ? channelPrograms.get(channel) : undefined,
-                title: channelNames.get(channel) || `Channel ${result.length}`,
+                title: channelNames.get(channel) || tr('Channel {number}', {number: result.length}),
                 volume: this.getVolumeSetting(key),
             });
         }
@@ -183,7 +184,7 @@ export class VolumeMap {
             result.push({
                 key,
                 muteSuffix: ' HPV',
-                title: 'Noise volume',
+                title: tr('Noise volume'),
                 volume: this.getVolumeSetting(key),
             });
         }

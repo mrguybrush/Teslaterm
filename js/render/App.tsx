@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import {CoilID} from "../common/constants";
+import {setLanguage} from "../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../common/IPCConstantsToRenderer";
 import {TTConfig} from "../common/TTConfig";
@@ -66,6 +67,8 @@ export class App extends TTComponent<{}, TopLevelState> {
         );
         this.addIPCListener(
             IPC_CONSTANTS_TO_RENDERER.uiConfig, (cfg) => {
+                setLanguage(cfg.language);
+                document.documentElement.lang = cfg.language;
                 this.setState({config: cfg});
                 // Applied here rather than in the video panel: a recording can start from a TR
                 // switch-on without that panel ever having been opened, and it still has to use
@@ -108,7 +111,7 @@ export class App extends TTComponent<{}, TopLevelState> {
 
     private getMainElement(): React.JSX.Element {
         if (!this.state.ttConfig || !this.state.config) {
-            return <>Initializing...</>;
+            return <></>;
         } else if (this.state.screen === TopScreen.flight_recording) {
             return <FlightRecordingScreen
                 events={this.state.flightEvents}
@@ -141,6 +144,7 @@ export class App extends TTComponent<{}, TopLevelState> {
                 config={this.state.config}
                 connecting={false/*TODO*/}
                 setDarkMode={newVal => processIPC.send(IPC_CONSTANTS_TO_MAIN.setDarkMode, newVal)}
+                setLanguage={newVal => processIPC.send(IPC_CONSTANTS_TO_MAIN.setLanguage, newVal)}
                 setWindowSizeToCurrent={() => processIPC.send(
                     IPC_CONSTANTS_TO_MAIN.setWindowSizeToCurrent, undefined,
                 )}
@@ -160,7 +164,7 @@ export class App extends TTComponent<{}, TopLevelState> {
                 openFlightSessions={() => this.setState({screen: TopScreen.flight_sessions})}
             />;
         } else {
-            return <>Unsupported status {this.state.screen} :(</>;
+            return <>Unsupported status {this.state.screen}</>;
         }
     }
 }

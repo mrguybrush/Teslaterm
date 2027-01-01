@@ -1,6 +1,7 @@
 import React from "react";
 import {Button, Nav, Tab} from "react-bootstrap";
 import {FRDisplayEventType, ParsedEvent} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {FRDisplayData} from "../connect/ConnectScreen";
 import {TTComponent} from "../TTComponent";
 import {EventListTab} from "./EventListTab";
@@ -28,13 +29,13 @@ export class FlightRecordingScreen extends TTComponent<FRScreenProps, FRScreenSt
         return <div className={'fx-page'}>
             <Tab.Container transition={false} defaultActiveKey={'telemetry'}>
                 <header className={'fx-page-head'}>
-                    <h1>Flight recording</h1>
+                    <h1>{tr('Flight recording')}</h1>
                     <Nav variant={'tabs'}>
-                        <Nav.Link eventKey={'telemetry'}>Telemetry</Nav.Link>
-                        <Nav.Link eventKey={'list'}>Event list</Nav.Link>
+                        <Nav.Link eventKey={'telemetry'}>{tr('Telemetry')}</Nav.Link>
+                        <Nav.Link eventKey={'list'}>{tr('Event list')}</Nav.Link>
                     </Nav>
                     <span className={'fx-top-spacer'}/>
-                    <Button variant={'secondary'} onClick={this.props.close}>Close</Button>
+                    <Button variant={'secondary'} onClick={this.props.close}>{tr('Close')}</Button>
                 </header>
                 <Tab.Content>
                     <Tab.Pane eventKey={'telemetry'}>

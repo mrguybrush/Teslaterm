@@ -1,5 +1,6 @@
 import {CoilID, FEATURE_MINSID, FEATURE_NOTELEMETRY} from "../../../common/constants";
 import {FlightEventType} from "../../../common/FlightRecorderTypes";
+import {tr} from "../../../common/i18n";
 import {SynthType} from "../../../common/MediaTypes";
 import {convertBufferToString, withTimeout} from "../../helper";
 import {config} from "../../init";
@@ -175,7 +176,7 @@ export abstract class MinConnection extends BootloadableConnection {
             }
             ++tries;
         }
-        throw new Error('Failed to send frame in 16 tries');
+        throw new Error(tr('Failed to send frame in 16 tries'));
     }
 
     private async sendTerminal(handle: TerminalHandle) {

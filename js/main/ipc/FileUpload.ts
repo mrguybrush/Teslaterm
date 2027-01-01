@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import {tr} from "../../common/i18n";
 import {DroppedFile, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {getMixer, isMulticoil} from "../connection/connection";
@@ -20,11 +21,11 @@ export class FileUploadIPC {
             }
         } else if (extension === FirmwareFiletype.ud3 || extension === FirmwareFiletype.fibernet) {
             // Deliberately not handled here anymore - firmware updates now go through
-            // Commands > Firmware update, which asks for confirmation before actually uploading
+            // Coil setup > Firmware update, which asks for confirmation before actually uploading
             // anything to the coil.
             ipcs.misc.openGenericToast(
-                'Bootloader',
-                'Use Commands > Firmware update to update firmware instead of dragging it in.',
+                tr('Bootloader'),
+                tr('Use Coil setup > Firmware update to update firmware instead of dragging it in.'),
                 ToastSeverity.warning,
             );
         } else if (extension === "mcf") {

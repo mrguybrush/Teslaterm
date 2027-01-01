@@ -1,4 +1,5 @@
 import React from "react";
+import {tr} from "../../../common/i18n";
 import {formatReading} from "../gauges/Gauge";
 import {OscilloscopeTrace} from "./Trace";
 
@@ -20,7 +21,7 @@ export function ScopeChannels({hidden, toggle, traces}: ScopeChannelsProps) {
             className={'fx-channel'}
             aria-pressed={!hidden.has(config.name)}
             title={`${config.name}: min ${formatReading(stats.min)}, max ${formatReading(stats.max)} ${config.unit}\n`
-                + `Click to ${hidden.has(config.name) ? 'show' : 'hide'} it`}
+                + (hidden.has(config.name) ? tr('Click to show it') : tr('Click to hide it'))}
             onClick={() => toggle(config.name)}
         >
             <span className={'fx-channel-key'} style={{background: config.wavecolor}}/>

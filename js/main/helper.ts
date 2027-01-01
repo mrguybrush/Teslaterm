@@ -1,3 +1,5 @@
+import {tr} from "../common/i18n";
+
 export enum Endianness {
     LITTLE_ENDIAN,
     BIG_ENDIAN,
@@ -67,7 +69,7 @@ function convertBufferToStringImpl(buf: number[] | Buffer | Uint8Array | ArrayBu
 }
 
 export async function withTimeout<T>(base: Promise<T>, timeout: number, name?: string): Promise<T> {
-    const message = "Timeout expired" + (name ? ": " + name : "");
+    const message = tr('Timeout expired') + (name ? ": " + name : "");
     return new Promise<T>((res, rej) => {
         setTimeout(() => rej(message), timeout);
         base.then(res);

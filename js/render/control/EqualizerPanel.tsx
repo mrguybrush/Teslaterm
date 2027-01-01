@@ -2,6 +2,7 @@ import React from "react";
 import {Button, Form, OverlayTrigger, Popover} from "react-bootstrap";
 import {ArrowCounterclockwise, InfoCircle} from "react-bootstrap-icons";
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil} from "../../common/IPCConstantsToRenderer";
 import {
@@ -55,13 +56,9 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
         const selectedPoint = this.state.points.find((p) => p.id === this.state.selectedId);
         const infoPopover = <Popover id={'equalizer-info-popover'}>
             <Popover.Body>
-                Scales how loud notes in each range play on the coil, by scaling their MIDI
-                velocity - a Tesla coil has no audio signal to filter, so this is the closest
-                equivalent of an EQ. Only Note On velocity is touched: TR, the bus and every
-                other coil control are unaffected.
+                {tr('Scales how loud notes in each range play on the coil, by scaling their MIDI velocity - a Tesla coil has no audio signal to filter, so this is the closest equivalent of an EQ. Only Note On velocity is touched: TR, the bus and every other coil control are unaffected.')}
                 <hr/>
-                Double-click to add a point, drag to move it, scroll (or the Q slider) to
-                change its Q, right-click or Delete to remove it.
+                {tr('Double-click to add a point, drag to move it, scroll (or the Q slider) to change its Q, right-click or Delete to remove it.')}
             </Popover.Body>
         </Popover>;
         return <div className={'tt-equalizer-panel'}>
@@ -69,12 +66,12 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
                 <Form.Check
                     type={'switch'}
                     id={'equalizer-enabled'}
-                    label={'Enabled'}
+                    label={tr('Enabled')}
                     checked={this.state.enabled}
                     onChange={(ev) => this.setEnabled(ev.target.checked)}
                 />
                 <OverlayTrigger trigger={'click'} placement={'right'} overlay={infoPopover} rootClose={true}>
-                    <Button variant={'link'} size={'sm'} aria-label={'What the equalizer does'}>
+                    <Button variant={'link'} size={'sm'} aria-label={tr('What the equalizer does')}>
                         <InfoCircle/>
                     </Button>
                 </OverlayTrigger>
@@ -83,13 +80,13 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
                     size={'sm'}
                     disabled={this.state.points.length === 0}
                     onClick={() => this.resetCurve()}
-                    title={'Remove every point and start over'}
+                    title={tr('Remove every point and start over')}
                 >
-                    <ArrowCounterclockwise/> Reset
+                    <ArrowCounterclockwise/> {tr('Reset')}
                 </Button>
                 <span className={'fx-muted'}>
-                    {this.state.points.length === 0 ? 'Double-click the curve to add a point' :
-                        'Drag to move, scroll for Q, right-click to remove'}
+                    {this.state.points.length === 0 ? tr('Double-click the curve to add a point') :
+                        tr('Drag to move, scroll for Q, right-click to remove')}
                 </span>
             </div>
             <div className={'tt-equalizer-body'}>
@@ -105,7 +102,7 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
                     <input
                         type={'range'}
                         className={'fx-fader'}
-                        aria-label={'Q of the selected point'}
+                        aria-label={tr('Q of the selected point')}
                         style={fillStyle(selectedPoint ? qToNormalized(selectedPoint.q) : 0, 0, 1)}
                         min={0}
                         max={1}
@@ -119,7 +116,7 @@ export class EqualizerPanel extends TTComponent<EqualizerPanelProps, EqualizerPa
                         // the main process even if the last input tick was swallowed by the throttle.
                         onMouseUp={() => this.flushSelectedQ()}
                         onKeyUp={() => this.flushSelectedQ()}
-                        title={selectedPoint ? `Q ${selectedPoint.q.toFixed(2)}` : 'Select a point first'}
+                        title={selectedPoint ? `Q ${selectedPoint.q.toFixed(2)}` : tr('Select a point first')}
                     />
                     <span className={'tt-eq-q-value'}>
                         {selectedPoint ? selectedPoint.q.toFixed(2) : '-'}

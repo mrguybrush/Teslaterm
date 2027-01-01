@@ -1,4 +1,5 @@
 import React from "react";
+import {tr} from "../../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../../common/IPCConstantsToMain";
 import {FaderID, IPC_CONSTANTS_TO_RENDERER, SongListData} from "../../../../common/IPCConstantsToRenderer";
 import {
@@ -50,12 +51,12 @@ export class Mixer extends TTComponent<MixerProps, MixerState> {
 
     public render() {
         const showSongs = this.state.currentLayer === 'songList';
-        return <section className={'fx-card fx-mixer'} aria-label={'Mixer'}>
-            <div className={'fx-mixer-layers'} role={'group'} aria-label={'Mixer view'}>
-                {this.state.songList && this.makeLayerButton('songList', 'Song list')}
-                {this.makeLayerButton('coilMaster', 'By coil')}
-                {this.makeLayerButton('voiceMaster', 'By channel')}
-                {this.props.coils.map((coil) => this.makeLayerButton(coil.id, coil.name || 'Unknown'))}
+        return <section className={'fx-card fx-mixer'} aria-label={tr('Mixer')}>
+            <div className={'fx-mixer-layers'} role={'group'} aria-label={tr('Mixer view')}>
+                {this.state.songList && this.makeLayerButton('songList', tr('Song list'))}
+                {this.makeLayerButton('coilMaster', tr('By coil'))}
+                {this.makeLayerButton('voiceMaster', tr('By channel'))}
+                {this.props.coils.map((coil) => this.makeLayerButton(coil.id, coil.name || tr('Unknown')))}
             </div>
             {showSongs ?
                 <Playlist {...this.state.songList}/> :
@@ -67,7 +68,7 @@ export class Mixer extends TTComponent<MixerProps, MixerState> {
             <div className={'fx-mixer-master'}>
                 {this.makeFader({
                     key: {},
-                    title: 'Master',
+                    title: tr('Master'),
                     volume: {volumePercent: this.state.faders.masterVolumePercent, muted: false},
                 }, -1, false)}
             </div>
@@ -113,7 +114,7 @@ export class Mixer extends TTComponent<MixerProps, MixerState> {
     private makeFader(data: FaderData | undefined, id: FaderID, allowMute: boolean = true) {
         if (!data) {
             return <MixerColumn
-                title={'Unavailable'}
+                title={tr('Unavailable')}
                 setValue={() => {}}
                 value={0}
                 mute={MuteState.audible}

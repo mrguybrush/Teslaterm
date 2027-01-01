@@ -1,4 +1,5 @@
 import {Button, Modal, Table} from "react-bootstrap";
+import {tr} from "../../common/i18n";
 import {TTComponent} from "../TTComponent";
 
 export interface DeviceInfo {
@@ -19,10 +20,12 @@ export class ConnectedDevices extends TTComponent<ConnectedDevicesProps, {}> {
     public render() {
         const {columnTitles, rows} = this.props;
         return <Modal show={this.props.shown} onHide={this.props.close} size={'lg'} centered>
-            <Modal.Header closeButton><Modal.Title>Connected devices</Modal.Title></Modal.Header>
+            <Modal.Header closeLabel={tr('Close')} closeButton>
+                <Modal.Title>{tr('Connected devices')}</Modal.Title>
+            </Modal.Header>
             <Modal.Body>
                 {rows.length === 0 ?
-                    <p className={'fx-muted'}>No device found. The list refreshes every ten seconds.</p> :
+                    <p className={'fx-muted'}>{tr('No device found. The list refreshes every ten seconds.')}</p> :
                     <Table hover>
                         <thead><tr>
                             {columnTitles.map((title) => <th key={title}>{title}</th>)}
@@ -33,7 +36,7 @@ export class ConnectedDevices extends TTComponent<ConnectedDevicesProps, {}> {
                             <td style={{textAlign: 'right'}}><Button size={'sm'} onClick={() => {
                                 row.select();
                                 this.props.close();
-                            }}>Select</Button></td>
+                            }}>{tr('Select')}</Button></td>
                         </tr>)}</tbody>
                     </Table>}
             </Modal.Body>

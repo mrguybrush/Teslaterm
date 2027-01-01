@@ -1,5 +1,6 @@
 import {dialog} from "electron";
 import * as fs from "fs";
+import {tr} from "../../common/i18n";
 import {DroppedFile, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {MidiRecording, MidiSimplifyAlgorithm} from "../../common/MidiPlaylistTypes";
@@ -115,7 +116,7 @@ export class MidiPlaylistIPC {
 
     private async importFiles() {
         const result = await dialog.showOpenDialog(mainWindow, {
-            filters: [{extensions: ["mid", "midi"], name: "MIDI files"}],
+            filters: [{extensions: ["mid", "midi"], name: tr('MIDI files')}],
             properties: ["openFile", "multiSelections"],
         });
         if (!result.canceled) {

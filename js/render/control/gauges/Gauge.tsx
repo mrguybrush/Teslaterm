@@ -1,4 +1,5 @@
 import React from "react";
+import {tr} from "../../../common/i18n";
 import {MeterConfig} from "../../../common/IPCConstantsToRenderer";
 
 export interface GaugeProps {
@@ -81,10 +82,12 @@ export class Gauge extends React.Component<GaugeDisplayProps, GaugeState> {
         const peak = holdPeak ? this.state.peak : undefined;
         const peakSegment = peak === undefined ? 0 : Math.round(gaugeFraction({config, value: peak}) * SEGMENTS);
         const level = fraction > .9 ? ' over' : fraction > .75 ? ' high' : '';
-        const range = `${config.name} ${formatReading(value)} (${config.min} to ${config.max})`;
+        const range = `${config.name} ${formatReading(value)} (${tr('{min} to {max}', {min: config.min, max: config.max})})`;
         return <div
             className={'tt-gauge' + level}
-            title={peak === undefined ? range : `${range}\nPeak ${formatReading(peak)}, click to reset`}
+            title={peak === undefined ?
+                range :
+                `${range}\n${tr('Peak {value}, click to reset', {value: formatReading(peak)})}`}
             onClick={holdPeak ? () => this.setState({peak: value}) : undefined}
         >
             <svg viewBox={'8 5 104 83'} aria-hidden={true}>

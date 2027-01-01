@@ -4,6 +4,7 @@ import {PencilSquare} from "react-bootstrap-icons";
 import {pathToFileURL} from "url";
 import {FlightSessionInfo} from "../../common/FlightRecorderTypes";
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil, IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {SyncedUIConfig} from "../../common/UIConfig";
@@ -116,7 +117,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                 <Form.Control
                     size={'sm'}
                     className={'tt-video-session-name-input'}
-                    placeholder={'Session name (optional)'}
+                    placeholder={tr('Session name (optional)')}
                     disabled={this.state.sessionActive}
                     value={this.state.nextSessionName}
                     onChange={(ev) => this.setState({nextSessionName: ev.target.value})}
@@ -130,7 +131,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                         this.state.nextSessionName,
                     )}
                 >
-                    <span className={'fx-rec-dot'}/> Record
+                    <span className={'fx-rec-dot'}/> {tr('Record')}
                 </Button>
                 <Button
                     size={'sm'}
@@ -140,12 +141,12 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                         getToMainIPCPerCoil(this.props.coil).flightRecorder.stopRecording, undefined,
                     )}
                 >
-                    Stop
+                    {tr('Stop')}
                 </Button>
                 <Form.Check
                     type={'switch'}
                     id={'video-record-video'}
-                    label={'Include webcam video'}
+                    label={tr('Include webcam video')}
                     checked={this.props.config.recordVideo}
                     onChange={(ev) => processIPC.send(IPC_CONSTANTS_TO_MAIN.setRecordVideo, ev.target.checked)}
                 />
@@ -155,7 +156,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                     variant={this.state.previewOn ? 'primary' : 'secondary'}
                     onClick={() => this.togglePreview()}
                 >
-                    {this.state.previewOn ? 'Stop preview' : 'Start preview'}
+                    {this.state.previewOn ? tr('Stop preview') : tr('Start preview')}
                 </Button>
                 {this.state.error && <span className={'tt-video-panel-error'}>{this.state.error}</span>}
             </div>
@@ -168,26 +169,26 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
 
     private makeRecordingIndicator() {
         if (!this.state.sessionActive) {
-            return <span className={'tt-video-idle'}>Not recording</span>;
+            return <span className={'tt-video-idle'}>{tr('Not recording')}</span>;
         }
         return <span className={'tt-video-recording'}>
             <span className={'fx-lamp killed'}/>
-            {this.state.recording ? 'Recording + video' : 'Recording'}
+            {this.state.recording ? tr('Recording + video') : tr('Recording')}
         </span>;
     }
 
     private makeCameraSelect() {
         return <Form.Select
             size={'sm'}
-            aria-label={'Camera'}
+            aria-label={tr('Camera')}
             className={'tt-video-camera-select'}
             value={this.props.config.videoDeviceId}
             onChange={(ev) => this.selectCamera(ev.target.value)}
         >
-            <option value={''}>Default camera</option>
+            <option value={''}>{tr('Default camera')}</option>
             {this.state.cameras.map((camera, index) => (
                 <option key={camera.deviceId} value={camera.deviceId}>
-                    {camera.label || `Camera ${index + 1}`}
+                    {camera.label || tr('Camera {number}', {number: index + 1})}
                 </option>
             ))}
         </Form.Select>;
@@ -204,16 +205,18 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                 muted={true}
             />
             {!this.state.previewOn &&
-                <p className={'tt-video-preview-hint'}>Preview is off. Recording works either way.</p>}
+                <p className={'tt-video-preview-hint'}>{tr('Preview is off. Recording works either way.')}</p>}
         </div>;
     }
 
     private makeRecordingList() {
         const withVideo = this.state.sessions.filter((session) => session.videoPath);
         return <div className={'tt-video-list'}>
-            <div className={'tt-video-list-header'}>Recorded videos ({withVideo.length})</div>
+            <div className={'tt-video-list-header'}>
+                {tr('Recorded videos ({count})', {count: withVideo.length})}
+            </div>
             <div className={'tt-video-list-body'}>
-                {withVideo.length === 0 && <p className={'tt-video-list-empty'}>No session videos yet.</p>}
+                {withVideo.length === 0 && <p className={'tt-video-list-empty'}>{tr('No session videos yet.')}</p>}
                 {withVideo.map((session) => (
                     <div className={'tt-video-list-row'} key={session.filename}>
                         {this.state.renamingFilename === session.filename
@@ -234,7 +237,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                             />
                             : <span
                                 className={'tt-video-list-name'}
-                                title={'Click to rename'}
+                                title={tr('Click to rename')}
                                 onClick={() => this.startRename(session)}
                             >
                                 {sessionDisplayName(session)} <PencilSquare className={'tt-video-list-rename-icon'}/>
@@ -244,7 +247,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
                             variant={this.state.playingVideoPath === session.videoPath ? 'primary' : 'secondary'}
                             onClick={() => this.setState({playingVideoPath: session.videoPath})}
                         >
-                            Play
+                            {tr('Play')}
                         </Button>
                     </div>
                 ))}
@@ -288,7 +291,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
         try {
             await webcamManager.setDeviceId(deviceId);
         } catch (e) {
-            this.setState({error: `Could not switch camera: ${e?.message || e}`});
+            this.setState({error: tr('Could not switch camera: {error}', {error: e?.message || e})});
         }
     }
 
@@ -305,7 +308,7 @@ export class VideoPanel extends TTComponent<VideoPanelProps, VideoPanelState> {
             // worth rebuilding now that it has been.
             await this.refreshCameras();
         } catch (e) {
-            this.setState({error: `Could not open the camera: ${e?.message || e}`});
+            this.setState({error: tr('Could not open the camera: {error}', {error: e?.message || e})});
         }
     }
 

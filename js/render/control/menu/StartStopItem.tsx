@@ -1,13 +1,23 @@
 import React from "react";
 import {PlayFill, StopFill} from "react-bootstrap-icons";
+import {TextKey, tr} from "../../../common/i18n";
 import {IPCToMainKey} from "../../../common/IPCConstantsToMain";
 import {IPCToRendererKey} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
 
+// What the main process puts in front of a title, as in "MIDI file: some song"
+const KINDS: Record<string, TextKey> = {
+    'MIDI file': 'MIDI file',
+    'SID file': 'SID file',
+    'Script': 'Script',
+};
+
 export interface StartStopProps {
-    // What can be started, e.g. "script". Completes the tooltips.
-    subject: string;
+    // What can be started
+    name: string;
+    startText: string;
+    stopText: string;
     icon: React.ReactNode;
     dataKey: IPCToRendererKey<string>;
     startKey: IPCToMainKey<undefined>;
@@ -30,20 +40,20 @@ export class StartStopMenuItem extends TTComponent<StartStopProps, StartStopStat
     }
 
     public render(): React.ReactNode {
-        // Arrives as one string like "MIDI-File: some song"
-        const separator = this.state.current.indexOf(': ');
-        const kind = separator < 0 ? this.props.subject : this.state.current.substring(0, separator);
-        const title = this.state.current.substring(separator < 0 ? 0 : separator + 2);
-        return <div className={'fx-transport'} title={this.state.current}>
+        const {current} = this.state;
+        const separator = current.indexOf(': ');
+        const kind = KINDS[current.substring(0, separator)];
+        const name = kind ? tr(kind) : this.props.name;
+        const title = current.substring(separator < 0 ? 0 : separator + 2);
+        const shownTitle = !title || title === 'none' ? tr('None loaded') : title;
+        return <div className={'fx-transport'} title={`${name}: ${shownTitle}`}>
             {this.props.icon}
             <div className={'fx-transport-text'}>
-                <div className={'fx-transport-kind'}>{kind}</div>
-                <div className={'fx-transport-title'}>
-                    {!title || title === 'none' ? 'None loaded' : title}
-                </div>
+                <div className={'fx-transport-kind'}>{name}</div>
+                <div className={'fx-transport-title'}>{shownTitle}</div>
             </div>
-            {this.makeButton(`Start ${this.props.subject}`, <PlayFill/>, this.props.startKey)}
-            {this.makeButton(`Stop ${this.props.subject}`, <StopFill/>, this.props.stopKey)}
+            {this.makeButton(this.props.startText, <PlayFill/>, this.props.startKey)}
+            {this.makeButton(this.props.stopText, <StopFill/>, this.props.stopKey)}
         </div>;
     }
 

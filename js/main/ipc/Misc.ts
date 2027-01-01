@@ -1,4 +1,5 @@
 import {CoilID} from "../../common/constants";
+import {setLanguage, tr} from "../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
     ConnectionStatus, getToRenderIPCPerCoil,
@@ -108,6 +109,10 @@ export class CommonMiscIPC {
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setDarkMode, (darkMode) => {
             setUIConfig({darkMode});
         });
+        this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setLanguage, (language) => {
+            setLanguage(language);
+            setUIConfig({language});
+        });
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setRecordVideo, (recordVideo) => {
             setUIConfig({recordVideo});
         });
@@ -115,7 +120,7 @@ export class CommonMiscIPC {
             setUIConfig({videoDeviceId});
         });
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.flightRecorder.videoError, (message) => {
-            ipcs.misc.openGenericToast('Video recording', message, ToastSeverity.error, 'fr-video');
+            ipcs.misc.openGenericToast(tr('Video recording'), message, ToastSeverity.error, 'fr-video');
         });
         this.processIPC.on(IPC_CONSTANTS_TO_MAIN.setAutonomousPresets, (autonomousPresets) => {
             setUIConfig({autonomousPresets});

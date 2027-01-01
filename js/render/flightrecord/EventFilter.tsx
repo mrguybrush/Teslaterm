@@ -1,5 +1,6 @@
 import { Form } from "react-bootstrap";
 import {allFREvents, FREventSet, FRDisplayEventType, getEventTypeDesc} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {TTComponent} from "../TTComponent";
 
 export interface FRFilter {
@@ -23,7 +24,7 @@ export class EventFilter extends TTComponent<EventSelectorProps, {}> {
         const shownEvents = allFREvents.filter(e => this.props.availableTypes[e]);
         return (
             <Form className={'fx-card fx-event-filter'}>
-                <h3>Type</h3>
+                <h3>{tr('Type')}</h3>
                 <Form.Group>
                     {shownEvents.map((ev, i) => <Form.Check
                         id={`event-type-${ev}`}
@@ -33,17 +34,17 @@ export class EventFilter extends TTComponent<EventSelectorProps, {}> {
                         key={i}
                     />)}
                 </Form.Group>
-                <h3>Direction</h3>
+                <h3>{tr('Direction')}</h3>
                 <Form.Group>
                     <Form.Check
                         id={'event-to-ud3'}
-                        label={'To UD3'}
+                        label={tr('To UD3')}
                         checked={this.props.filter.showToUD3}
                         onChange={ev => this.props.setFilter({showToUD3: ev.currentTarget.checked})}
                     />
                     <Form.Check
                         id={'event-from-ud3'}
-                        label={'From UD3'}
+                        label={tr('From UD3')}
                         checked={this.props.filter.showToTT}
                         onChange={ev => this.props.setFilter({showToTT: ev.currentTarget.checked})}
                     />

@@ -1,6 +1,7 @@
 import React from "react";
 import {Button} from "react-bootstrap";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil} from "../../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
@@ -39,11 +40,11 @@ export class RecordToggle extends TTComponent<RecordToggleProps, RecordToggleSta
             aria-pressed={recording}
             // A session still running when the connection drops has to stay stoppable
             disabled={this.props.disabled && !recording}
-            title={recording ? 'Stop recording this flight session' : 'Record a flight session'}
+            title={recording ? tr('Stop recording this flight session') : tr('Record a flight session')}
             onClick={() => processIPC.send(recording ? ipc.stopRecording : ipc.startRecording, undefined)}
         >
             <span className={'fx-rec-dot'}/>
-            {recording ? 'Recording' : 'Record'}
+            <span className={'fx-top-label'}>{recording ? tr('Recording') : tr('Record')}</span>
         </Button>;
     }
 }

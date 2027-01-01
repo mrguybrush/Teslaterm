@@ -1,6 +1,7 @@
 import {dialog} from "electron";
 import * as fs from "fs";
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {
     getToMainIPCPerCoil,
     IPC_CONSTANTS_TO_MAIN,
@@ -66,7 +67,7 @@ export class CommandIPC {
 
     private async pickFirmwareFile(processIPC: TemporaryIPC) {
         const result = await dialog.showOpenDialog(mainWindow, {
-            filters: [{extensions: ['cyacd', 'hex'], name: 'UD3/Fibernet firmware'}],
+            filters: [{extensions: ['cyacd', 'hex'], name: tr('UD3/Fibernet firmware')}],
             properties: ['openFile'],
         });
         if (result.canceled || result.filePaths.length === 0) {

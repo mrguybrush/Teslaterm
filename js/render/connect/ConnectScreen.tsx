@@ -3,6 +3,7 @@ import {Button, Toast, ToastContainer} from "react-bootstrap";
 import {CollectionPlay, Gear} from "react-bootstrap-icons";
 import {UD3ConnectionType} from "../../common/constants";
 import {InitialFRState, ParsedEvent} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../common/IPCConstantsToRenderer";
 import {AdvancedOptions} from "../../common/Options";
@@ -131,12 +132,12 @@ export class ConnectScreen extends ScreenWithDrop<ConnectScreenProps, ConnectScr
             </div>
             <main className={'fx-connect-main'}>
                 <header className={'fx-connect-head'}>
-                    <h1>Connect to a coil</h1>
+                    <h1>{tr('Connect to a coil')}</h1>
                     <Button variant={'secondary'} onClick={this.props.openFlightSessions}>
-                        <CollectionPlay/> Flight sessions
+                        <CollectionPlay/> {tr('Flight sessions')}
                     </Button>
                     <Button variant={'secondary'} onClick={() => this.setState({showingSettings: true})}>
-                        <Gear/> Settings
+                        <Gear/> {tr('Settings')}
                     </Button>
                     <ThemeToggle darkMode={this.props.config.darkMode} setDarkMode={this.props.setDarkMode}/>
                 </header>
@@ -194,7 +195,7 @@ export class ConnectScreen extends ScreenWithDrop<ConnectScreenProps, ConnectScr
                 onClose={() => this.setState({showingError: false})}
                 bg={'danger'}
             >
-                <Toast.Header>Failed to connect</Toast.Header>
+                <Toast.Header>{tr('Failed to connect')}</Toast.Header>
                 <Toast.Body>{this.state.error}</Toast.Body>
             </Toast>
         </ToastContainer>;

@@ -1,4 +1,5 @@
 import {CoilID, LAST_SUPPORTED_PROTOCOL, MIN_MULTICOIL_PROTOCOL} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {ConnectionStatus, ToastSeverity} from "../../../common/IPCConstantsToRenderer";
 import {SynthType} from "../../../common/MediaTypes";
 import {ipcs} from "../../ipc/IPCProvider";
@@ -62,9 +63,8 @@ export class Connected implements IConnectionState {
 
         if (this.isConnectionLost()) {
             ipcs.coilMisc(this.activeConnection.getCoil()).openToast(
-                'Connection lost',
-                'Lost connection,' +
-                ' will attempt to reconnect',
+                tr('Connection lost'),
+                tr('Lost connection, will attempt to reconnect'),
                 ToastSeverity.warning,
                 'will-reconnect',
             );
@@ -75,8 +75,8 @@ export class Connected implements IConnectionState {
         if (remoteProtocolVersion > LAST_SUPPORTED_PROTOCOL) {
             console.log(`Protocol version is ${remoteProtocolVersion}, last supported is ${LAST_SUPPORTED_PROTOCOL}`);
             ipcs.coilMisc(this.activeConnection.getCoil()).openToast(
-                'Unsupported protocol version',
-                'Please check for Teslaterm updates that support your UD3 version',
+                tr('Unsupported protocol version'),
+                tr('Please check for Teslaterm updates that support your UD3 version'),
                 ToastSeverity.error,
                 'unsupported-protocol',
             );
@@ -84,8 +84,8 @@ export class Connected implements IConnectionState {
         } else if (isMulticoil() && remoteProtocolVersion < MIN_MULTICOIL_PROTOCOL) {
             console.log(`Protocol version is ${remoteProtocolVersion}, multicoil requires at least ${MIN_MULTICOIL_PROTOCOL}`);
             ipcs.coilMisc(this.activeConnection.getCoil()).openToast(
-                'Unsupported protocol version',
-                'Please check for updates to the UD3 firmware that support multicoil mode',
+                tr('Unsupported protocol version'),
+                tr('Please check for updates to the UD3 firmware that support multicoil mode'),
                 ToastSeverity.error,
                 'unsupported-protocol',
             );

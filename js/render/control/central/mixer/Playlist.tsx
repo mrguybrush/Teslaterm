@@ -1,5 +1,6 @@
 import React from "react";
 import {Button} from "react-bootstrap";
+import {tr} from "../../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../../common/IPCConstantsToMain";
 import {SongListData} from "../../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../../ipc/IPCProvider";
@@ -21,7 +22,7 @@ export class Playlist extends TTComponent<SongListData, {}> {
                 variant={'secondary'}
                 onClick={() => processIPC.send(IPC_CONSTANTS_TO_MAIN.centralTab.setPlaylistIndex, index)}
                 disabled={selected}
-            >{selected ? 'Loaded' : 'Load'}</Button>
+            >{selected ? tr('Loaded') : tr('Load')}</Button>
         </li>;
     }
 }

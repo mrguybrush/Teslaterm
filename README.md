@@ -12,6 +12,15 @@ npm install
 npm start
 ```
 
+## Sprache
+
+Die Oberfläche gibt es auf Deutsch und Englisch. Beim ersten Start richtet sie sich nach der Sprache des Systems,
+umgestellt wird sie unter „Einstellungen“ > „Anzeige“. Namen und Hilfetexte, die der UD3 selbst sendet, bleiben
+unübersetzt.
+
+Jeder Text steht im Code auf Englisch in `tr('...')` und mit Übersetzung in `js/common/i18n/German.ts`. Fehlt dort
+ein Eintrag, bricht das Kompilieren ab.
+
 ## ⚠️ Firmware-Update ist notwendig
 
 Diese Teslaterm-Version erwartet zusätzliche Telemetriekanäle (Temp2 und Fres/Resonanzfrequenz), die in

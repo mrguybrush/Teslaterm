@@ -1,5 +1,6 @@
 import React from "react";
 import {ChevronDown, ChevronUp, FullscreenExit, Fullscreen} from "react-bootstrap-icons";
+import {tr} from "../../common/i18n";
 
 export interface DockTool<Key> {
     key: Key;
@@ -54,17 +55,17 @@ export class ToolDock<Key extends string | number> extends React.Component<ToolD
         const {selected, size, tools} = this.props;
         const height = {closed: undefined, full: '100%', normal: `${this.state.fraction * 100}%`}[size];
         const resizable = size === 'normal';
-        const openLabel = size === 'closed' ? 'Show tools' : 'Hide tools';
-        const fullLabel = size === 'full' ? 'Show the scope again' : 'Use the whole height';
+        const openLabel = size === 'closed' ? tr('Show tools') : tr('Hide tools');
+        const fullLabel = size === 'full' ? tr('Show the scope again') : tr('Use the whole height');
         return <>
             {size !== 'full' && <div
                 className={'fx-dock-grip' + (resizable ? '' : ' off')}
                 role={'separator'}
                 aria-orientation={'horizontal'}
-                aria-label={'Height of the tools'}
+                aria-label={tr('Height of the tools')}
                 aria-valuenow={Math.round(this.state.fraction * 100)}
                 tabIndex={resizable ? 0 : -1}
-                title={resizable ? 'Drag to resize, double-click to reset' : undefined}
+                title={resizable ? tr('Drag to resize, double-click to reset') : undefined}
                 onPointerDown={(ev) => resizable && this.onGrab(ev)}
                 onPointerMove={(ev) => this.onDrag(ev)}
                 onDoubleClick={() => this.setFraction(DEFAULT_FRACTION)}

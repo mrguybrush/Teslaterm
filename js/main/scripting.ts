@@ -1,6 +1,7 @@
 // TODO something's broken about the JSZip type defs, this weird import hides the errors
 import * as JSZip from "jszip/dist/jszip.min.js";
 import * as vm from 'vm';
+import {tr} from "../common/i18n";
 import {ToastSeverity} from "../common/IPCConstantsToRenderer";
 import {forEachCoil, getCoilCommands} from "./connection/connection";
 import {ipcs} from "./ipc/IPCProvider";
@@ -38,7 +39,7 @@ export class Script {
             playMediaAsync: this.wrapForSandboxNonPromise(() => media_player.media_state.startPlaying()),
             playMediaBlocking: this.wrapForSandbox(() => this.playMediaBlocking()),
             println: this.wrapForSandbox((s) => {
-                ipcs.misc.openGenericToast('Script output', s, ToastSeverity.info);
+                ipcs.misc.openGenericToast(tr('Script output'), s, ToastSeverity.info);
                 return Promise.resolve();
             }),
             setBPS: this.wrapForSandboxNonPromise(d => forEachCoil(coil => ipcs.sliders(coil).setBPS(d))),
@@ -86,8 +87,8 @@ export class Script {
     public async start() {
         if (this.running) {
             ipcs.misc.openGenericToast(
-                'Script',
-                'The script is already running.',
+                tr('Script'),
+                tr('The script is already running.'),
                 ToastSeverity.info,
                 'script-info',
             );
@@ -99,7 +100,7 @@ export class Script {
             for (const entry of this.queue) {
                 if (!this.isRunning()) {
                     ipcs.misc.openGenericToast(
-                        'Script', 'Cancelled script', ToastSeverity.info, 'script-info',
+                        tr('Script'), tr('Cancelled script'), ToastSeverity.info, 'script-info',
                     );
                     break;
                 }
@@ -107,12 +108,15 @@ export class Script {
             }
             if (this.isRunning()) {
                 ipcs.misc.openGenericToast(
-                    'Script', 'Script finished normally', ToastSeverity.info, 'script-info',
+                    tr('Script'), tr('Script finished normally'), ToastSeverity.info, 'script-info',
                 );
             }
         } catch (x) {
             ipcs.misc.openGenericToast(
-                'Script', 'Script finished with error: ' + x, ToastSeverity.warning, 'script-info',
+                tr('Script'),
+                tr('Script finished with error: {error}', {error: x}),
+                ToastSeverity.warning,
+                'script-info',
             );
             console.error(x);
         }
@@ -137,7 +141,7 @@ export class Script {
     ): (...args: any[]) => void {
         return (...args) => {
             if (this.queue.length >= maxQueueLength) {
-                throw new Error("Maximum queue length reached! " + this.queue.length);
+                throw new Error(tr('Maximum queue length reached! {length}', {length: this.queue.length}));
             }
             this.queue.push(new ScriptQueueEntry(() => func(...args), () => check(...args)));
         };
@@ -151,7 +155,7 @@ export class Script {
             }, delay);
             this.interruptFunc = () => {
                 clearTimeout(timeoutId);
-                rej("Canceled");
+                rej(tr('Canceled'));
             };
         });
     }
@@ -166,7 +170,7 @@ export class Script {
             };
             this.interruptFunc = () => {
                 media_player.media_state.stopPlaying();
-                reject("Canceled");
+                reject(tr('Canceled'));
             };
             media_player.media_state.startPlaying();
         });
@@ -174,11 +178,11 @@ export class Script {
 
     private async assertFileExists(file: string) {
         if (!isMediaFile(file)) {
-            throw new Error("\"" + file + "\" cannot be loaded as a media file!");
+            throw new Error(tr('"{file}" cannot be loaded as a media file!', {file}));
         }
         const fileInZip = this.zip.file(file);
         if (!fileInZip) {
-            throw new Error("File \"" + file + "\" does not exist in zip");
+            throw new Error(tr('File "{file}" does not exist in zip', {file}));
         }
     }
 
@@ -191,7 +195,7 @@ export class Script {
     private async waitForConfirmation(text, title): Promise<any> {
         const confirmed = await ipcs.scripting.requestConfirmation(text, title);
         if (!confirmed) {
-            throw new Error("User did not confirm");
+            throw new Error(tr('User did not confirm'));
         }
     }
 }

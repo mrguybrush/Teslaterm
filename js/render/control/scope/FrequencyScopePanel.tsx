@@ -1,5 +1,6 @@
 import React from "react";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil, ScopeTraceConfig, ScopeValues} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
@@ -109,8 +110,8 @@ export class FrequencyScopePanel extends TTComponent<FrequencyScopePanelProps, F
     public render(): React.ReactNode {
         if (!this.state.trace) {
             return <div className={"fx-empty"}>
-                <b>No frequency channel</b>
-                The connected coil's firmware does not report its resonant frequency.
+                <b>{tr('No frequency channel')}</b>
+                {tr('The connected coil\'s firmware does not report its resonant frequency.')}
             </div>;
         }
         const trace = this.state.trace;

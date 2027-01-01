@@ -1,3 +1,4 @@
+import {tr} from "./i18n";
 import {MeterConfig, ScopeTraceConfig} from "./IPCConstantsToRenderer";
 import {TelemetryFrame} from "./TelemetryTypes";
 
@@ -43,19 +44,19 @@ export enum FRDisplayEventType {
 export function getEventTypeDesc(ev: FRDisplayEventType) {
     switch (ev) {
         case FRDisplayEventType.terminal_data:
-            return 'Terminal data';
+            return tr('Terminal data');
         case FRDisplayEventType.terminal_start_stop:
-            return 'Terminal start/stop';
+            return tr('Terminal start/stop');
         case FRDisplayEventType.telemetry:
-            return 'Telemetry';
+            return tr('Telemetry');
         case FRDisplayEventType.feature_sync:
-            return 'Feature sync';
+            return tr('Feature sync');
         case FRDisplayEventType.set_synth:
-            return 'Synth change';
+            return tr('Synth change');
         case FRDisplayEventType.event_info:
-            return 'Event/info';
+            return tr('Event/info');
         case FRDisplayEventType.unknown:
-            return 'Unknown';
+            return tr('Unknown');
     }
 }
 

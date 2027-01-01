@@ -1,4 +1,5 @@
 import {CoilID} from "../../../common/constants";
+import {TextKey, tr} from "../../../common/i18n";
 import {DroppedFile} from "../../../common/IPCConstantsToMain";
 import {ConnectionStatus, getToRenderIPCPerCoil, ToastSeverity} from "../../../common/IPCConstantsToRenderer";
 import {sleep} from "../../helper";
@@ -74,7 +75,9 @@ export class Bootloading implements IConnectionState {
                 await this.bootloadDirectly(file);
             }
         } catch (e) {
-            ipcs.coilMisc(this.coil).openToast('Bootloader', 'Error while bootloading: ' + e, ToastSeverity.error);
+            ipcs.coilMisc(this.coil).openToast(
+                tr('Bootloader'), tr('Error while bootloading: {error}', {error: e}), ToastSeverity.error,
+            );
             console.error(e);
         }
         this.setProgress(undefined);
@@ -91,7 +94,7 @@ export class Bootloading implements IConnectionState {
         const terminal = ipcs.terminal(this.coil);
         // Ignore result: The UD3 won't ACK this command since it immediately goes into bootloader mode
         this.connection.commands().sendCommand('\rbootloader\r').catch(() => {});
-        terminal.println("Waiting for bootloader to start...");
+        terminal.println(tr('Waiting for bootloader to start...'));
         await sleep(3000);
         const ldr = new Bootloader();
         await ldr.loadCyacd(file);
@@ -99,7 +102,7 @@ export class Bootloading implements IConnectionState {
             ldr.onDataReceived([...data]);
         });
         this.inBootloadMode = true;
-        terminal.println("Connecting to bootloader...");
+        terminal.println(tr('Connecting to bootloader...'));
         ldr.set_info_cb((str: string) => terminal.println(str));
         ldr.set_progress_cb((percentage) => {
             terminal.print('\x1B[2K');
@@ -125,8 +128,8 @@ export class Bootloading implements IConnectionState {
     }
 }
 
-function bootloaderToast(desc: string, severity: ToastSeverity = ToastSeverity.error) {
-    ipcs.misc.openGenericToast('Bootloader', desc, severity);
+function bootloaderToast(desc: TextKey, severity: ToastSeverity = ToastSeverity.error) {
+    ipcs.misc.openGenericToast(tr('Bootloader'), tr(desc), severity);
 }
 
 function startBootloading(coil: CoilID, coilState: Connected, cyacd: number[]) {

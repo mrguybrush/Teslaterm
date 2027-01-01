@@ -8,6 +8,7 @@ import {
     FR_HEADER_BYTES,
 } from "../../../common/FlightRecorderTypes";
 import {videoMetaPathForSession, videoPathForSession} from "../../../common/FlightVideoPaths";
+import {tr} from "../../../common/i18n";
 import {getToRenderIPCPerCoil, IPC_CONSTANTS_TO_RENDERER, ToastSeverity} from "../../../common/IPCConstantsToRenderer";
 import {ipcs, processIPC} from "../../ipc/IPCProvider";
 import {getOptionalUD3Connection} from "../connection";
@@ -130,8 +131,8 @@ export class FlightRecorder {
             // nothing left to show a toast to, but the recording still gets finalized below rather
             // than left running (and ticked every 100ms) forever.
             ipcs.coilMisc(this.coil)?.openToast(
-                'Flight Recorder',
-                'Recording stopped: the coil was idle for a minute.',
+                tr('Flight Recorder'),
+                tr('Recording stopped: the coil was idle for a minute.'),
                 ToastSeverity.info,
                 'flight-record',
             );
@@ -204,7 +205,10 @@ export class FlightRecorder {
             }
         } else {
             ipcs.coilMisc(this.coil)?.openToast(
-                'Flight Recorder', msg.text, msg.level || ToastSeverity.info, 'flight-record',
+                tr('Flight Recorder'),
+                tr(msg.text, {file: msg.file}),
+                msg.level || ToastSeverity.info,
+                'flight-record',
             );
         }
     }

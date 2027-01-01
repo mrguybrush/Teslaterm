@@ -1,6 +1,7 @@
 import React from "react";
 import {Form} from "react-bootstrap";
 import {CONNECTION_TYPE_DESCS, UD3ConnectionType} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
     AvailableSerialPort,
@@ -89,14 +90,14 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
         const types = [...CONNECTION_TYPE_DESCS.keys()].filter((type) => type !== UD3ConnectionType.simulated);
         return <Form className={'fx-connect-form'} onSubmit={e => e.preventDefault()}>
             <section className={'fx-card'}>
-                <div className={'fx-seg'} role={'group'} aria-label={'Connection type'}>
+                <div className={'fx-seg'} role={'group'} aria-label={tr('Connection type')}>
                     {types.map((type) => <button
                         type={'button'}
                         key={type}
                         aria-pressed={type === currentType}
                         disabled={connecting}
                         onClick={() => this.props.setOptions({currentType: type})}
-                    >{CONNECTION_TYPE_DESCS.get(type)}</button>)}
+                    >{tr(CONNECTION_TYPE_DESCS.get(type))}</button>)}
                 </div>
                 {isUDP ? this.makeUDPOptions() : this.makeSerialOptions()}
                 <button
@@ -104,7 +105,7 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
                     onClick={connecting ? ConnectForm.abort : this.connect}
                     type={'submit'}
                     disabled={!connecting && !areOptionsValid(currentOptions)}
-                >{connecting ? 'Abort connection' : 'Connect'}</button>
+                >{connecting ? tr('Abort connection') : tr('Connect')}</button>
                 <ConnectMidiSelect enabled={currentAdvancedOptions.enableMIDIInput}/>
             </section>
             <section className={'fx-card'}>
@@ -126,36 +127,36 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
         const browse = () => this.setState({shownPopup: ShownPopup.serial});
         return <>
             {options.autoconnect ? <>
-                {this.helper.makeRow('Device', <div className={'fx-form-device'}>
+                {this.helper.makeRow(tr('Device'), <div className={'fx-form-device'}>
                     <Form.Control
                         value={options.autoVendorID}
                         onChange={(ev) => setOptions({autoVendorID: ev.target.value})}
                         disabled={this.props.connecting}
-                        aria-label={'Vendor'}
-                        title={'USB vendor ID'}
-                        placeholder={'Vendor'}
+                        aria-label={tr('Vendor')}
+                        title={tr('USB vendor ID')}
+                        placeholder={tr('Vendor')}
                     />
                     <Form.Control
                         value={options.autoProductID}
                         onChange={(ev) => setOptions({autoProductID: ev.target.value})}
                         disabled={this.props.connecting}
-                        aria-label={'Product'}
-                        title={'USB product ID'}
-                        placeholder={'Product'}
+                        aria-label={tr('Product')}
+                        title={tr('USB product ID')}
+                        placeholder={tr('Product')}
                     />
                     {this.helper.makeBrowseButton(browse)}
                 </div>)}
             </> : this.helper.makeDeviceField(
-                'Port',
+                tr('Port'),
                 options.serialPort,
                 (serialPort) => setOptions({serialPort}),
                 this.state.availableSerialPorts.map((port) => port.path),
                 browse,
                 this.firstFieldRef,
             )}
-            {this.helper.makeIntField('Baudrate', options.baudrate, (baudrate) => setOptions({baudrate}))}
+            {this.helper.makeIntField(tr('Baudrate'), options.baudrate, (baudrate) => setOptions({baudrate}))}
             {this.helper.makeSwitch(
-                'Find by vendor and product', options.autoconnect, (autoconnect) => setOptions({autoconnect}),
+                tr('Find by vendor and product'), options.autoconnect, (autoconnect) => setOptions({autoconnect}),
             )}
         </>;
     }
@@ -166,22 +167,22 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
         const browse = () => this.setState({shownPopup: ShownPopup.udp});
         return <>
             {options.useDesc ? this.helper.makeDeviceField(
-                'UD3 name',
+                tr('UD3 name'),
                 options.remoteDesc,
                 (remoteDesc) => setOptions({remoteDesc}),
                 this.state.udpSuggestions.map((s) => s.desc).filter((desc) => desc),
                 browse,
                 this.firstFieldRef,
             ) : this.helper.makeDeviceField(
-                'Remote IP',
+                tr('Remote IP'),
                 options.remoteIP,
                 (remoteIP) => setOptions({remoteIP}),
                 this.state.udpSuggestions.map((s) => s.remoteIP),
                 browse,
                 this.firstFieldRef,
             )}
-            {this.helper.makeIntField('Remote port', options.udpMinPort, (udpMinPort) => setOptions({udpMinPort}))}
-            {this.helper.makeSwitch('Find by name', options.useDesc, (useDesc) => setOptions({useDesc}))}
+            {this.helper.makeIntField(tr('Remote port'), options.udpMinPort, (udpMinPort) => setOptions({udpMinPort}))}
+            {this.helper.makeSwitch(tr('Find by name'), options.useDesc, (useDesc) => setOptions({useDesc}))}
         </>;
     }
 
@@ -203,7 +204,7 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
             }),
         }));
         return <ConnectedDevices
-            columnTitles={['Port', 'Manufacturer', 'Vendor ID', 'Product ID']}
+            columnTitles={[tr('Port'), tr('Manufacturer'), tr('Vendor ID'), tr('Product ID')]}
             rows={rows}
             shown={this.state.shownPopup === ShownPopup.serial}
             close={() => this.setState({shownPopup: ShownPopup.none})}
@@ -217,7 +218,7 @@ export class ConnectForm extends TTComponent<ConnectFormProps, ConnectFormState>
             select: () => this.props.setOptions({remoteDesc: suggestion.desc, remoteIP: suggestion.remoteIP}),
         }));
         return <ConnectedDevices
-            columnTitles={['Description', 'Remote address']}
+            columnTitles={[tr('Description'), tr('Remote address')]}
             rows={rows}
             shown={this.state.shownPopup === ShownPopup.udp}
             close={() => this.setState({shownPopup: ShownPopup.none})}

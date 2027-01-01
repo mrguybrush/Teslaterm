@@ -1,5 +1,6 @@
 import React from "react";
 import {Form} from "react-bootstrap";
+import {tr} from "../../../common/i18n";
 import {TTComponent} from "../../TTComponent";
 import {TabControlLevel} from "../SingleCoilTab";
 import {SimpleSlider} from "./SimpleSlider";
@@ -26,7 +27,7 @@ export class OntimeSlider extends TTComponent<OntimeSliderProps, {}> {
         const isCentral = level.level === 'central-control';
         const relative = isCentral || (level.level === 'combined' && controllingRelative);
         return <SimpleSlider
-            title={relative ? 'Relative ontime' : 'Ontime'}
+            title={relative ? tr('Relative ontime') : tr('Ontime')}
             unit={relative ? '%' : 'µs'}
             min={0}
             max={relative ? 100 : this.props.max}
@@ -35,15 +36,17 @@ export class OntimeSlider extends TTComponent<OntimeSliderProps, {}> {
             visuallyEnabled={this.props.visuallyEnabled}
             disabled={this.props.disabled}
         >
-            {isCentral ? 'Scales the ontime of every coil' : <>
-                <span className={'fx-num'} title={'What the coil is actually asked for'}>
-                    {(valueAbsolute * valueRelative / 100).toFixed()} µs
-                    {relative ? ` of ${valueAbsolute} µs` : ` at ${valueRelative} %`}
+            {isCentral ? tr('Scales the ontime of every coil') : <>
+                <span className={'fx-num'} title={tr('What the coil is actually asked for')}>
+                    {(valueAbsolute * valueRelative / 100).toFixed()} µs{' '}
+                    {relative ?
+                        tr('of {value} µs', {value: valueAbsolute}) :
+                        tr('at {value} %', {value: valueRelative})}
                 </span>
                 {level.level === 'combined' && <Form.Check
                     type={'switch'}
                     id={'enable-relative-ontime'}
-                    label={'Relative'}
+                    label={tr('Relative')}
                     disabled={!this.props.relativeAllowed}
                     checked={relative}
                     onChange={(e) => this.props.setControllingRelative(e.target.checked)}

@@ -1,4 +1,5 @@
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
     AvailableSerialPort,
@@ -39,7 +40,7 @@ export class ConnectionUIIPC {
     }
 
     public sendConnectionError(coil: CoilID, error: string) {
-        ipcs.coilMisc(coil).openToast('Connection Error', error, ToastSeverity.error, 'connect-error');
+        ipcs.coilMisc(coil).openToast(tr('Connection Error'), error, ToastSeverity.error, 'connect-error');
     }
 
     private setPresets(presets: ConnectionPreset[]) {

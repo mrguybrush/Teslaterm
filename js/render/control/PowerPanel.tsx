@@ -1,5 +1,6 @@
 import React from "react";
 import {Button, Modal} from "react-bootstrap";
+import {tr} from "../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {IUD3State} from "../../common/IPCConstantsToRenderer";
 import {processIPC} from "../ipc/IPCProvider";
@@ -17,7 +18,7 @@ export interface PowerPanelProps {
 }
 
 interface PowerPanelState {
-    warning?: { text: string, action: string, onOk: () => any };
+    warning?: { title: string, text: string, action: string, onOk: () => any };
     discharging: boolean;
 }
 
@@ -32,11 +33,11 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
         const {disabled, phase, udState} = this.props;
         const discharging = this.state.discharging && udState?.transientActive && !udState.busActive;
         const isCentral = this.props.level.level === 'central-control';
-        return <section className={'fx-card fx-power'} aria-label={'Power'}>
+        return <section className={'fx-card fx-power'} aria-label={tr('Power')}>
             <div className={'fx-plate ' + phase.key} role={'status'}>
-                <div className={'fx-plate-word'}>{discharging ? 'Discharging' : phase.word}</div>
+                <div className={'fx-plate-word'}>{discharging ? tr('Discharging') : phase.word}</div>
                 <div className={'fx-plate-detail'}>
-                    {discharging ? 'Bus off, interrupter at low power' : phase.detail}
+                    {discharging ? tr('Bus off, interrupter at low power') : phase.detail}
                 </div>
             </div>
             {isCentral ? this.renderCentralSwitches() : this.renderSwitches()}
@@ -44,12 +45,12 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
                 type={'button'}
                 className={'fx-kill'}
                 title={isCentral ?
-                    'Stops every connected coil. F9 or Pause does the same from anywhere.' :
-                    'Stops this coil. F9 or Pause stops every connected coil from anywhere.'}
+                    tr('Stops every connected coil. F9 or Pause does the same from anywhere.') :
+                    tr('Stops this coil. F9 or Pause stops every connected coil from anywhere.')}
                 onClick={() => this.setKill(true)}
                 disabled={disabled}
             >
-                KILL <span className={'fx-kbd'}>F9</span>
+                {tr('KILL')} <span className={'fx-kbd'}>F9</span>
             </button>
             <div className={'fx-power-foot'}>
                 <Button
@@ -58,14 +59,14 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
                     disabled={disabled}
                     style={this.props.onDischarge ? undefined : {gridColumn: '1 / -1'}}
                 >
-                    Reset kill
+                    {tr('Reset kill')}
                 </Button>
                 {this.props.onDischarge && <Button
                     variant={discharging ? 'warning' : 'secondary'}
                     onClick={() => this.askDischarge()}
                     disabled={disabled}
                 >
-                    Discharge
+                    {tr('Discharge')}
                 </Button>}
             </div>
             {this.renderWarning()}
@@ -82,27 +83,27 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
                 type={'button'}
                 className={'fx-switch'}
                 aria-pressed={busOn}
-                aria-label={busOn ? 'Bus off' : 'Bus on'}
+                aria-label={busOn ? tr('Bus off') : tr('Bus on')}
                 onClick={() => busOn ? this.setBus(false) : this.askBusOn()}
                 disabled={disabled || busFixed}
             >
-                <span className={'fx-switch-name'}>Bus</span>
+                <span className={'fx-switch-name'}>{tr('Bus')}</span>
                 <span className={'fx-switch-knob'}/>
                 <span className={'fx-switch-action'}>
-                    {busOn ? 'On' : 'Off'}{busFixed && ', not switchable'}
+                    {busOn ? tr('On') : tr('Off')}{busFixed && tr(', not switchable')}
                 </span>
             </button>
             <button
                 type={'button'}
                 className={'fx-switch'}
                 aria-pressed={trOn}
-                aria-label={trOn ? 'TR stop' : 'TR start'}
+                aria-label={trOn ? tr('TR stop') : tr('TR start')}
                 onClick={() => this.setTR(!trOn)}
                 disabled={disabled}
             >
-                <span className={'fx-switch-name'}>TR</span>
+                <span className={'fx-switch-name'}>{tr('TR')}</span>
                 <span className={'fx-switch-knob'}/>
-                <span className={'fx-switch-action'}>{trOn ? 'Running' : 'Stopped'}</span>
+                <span className={'fx-switch-action'}>{trOn ? tr('Running') : tr('Stopped')}</span>
             </button>
         </div>;
     }
@@ -115,14 +116,14 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
         >{label}</Button>;
         return <>
             <div className={'fx-pair'}>
-                <span className={'fx-pair-name'}>Bus</span>
-                {makeButton('All on', () => this.askBusOn())}
-                {makeButton('All off', () => this.setBus(false))}
+                <span className={'fx-pair-name'}>{tr('Bus')}</span>
+                {makeButton(tr('All on'), () => this.askBusOn())}
+                {makeButton(tr('All off'), () => this.setBus(false))}
             </div>
             <div className={'fx-pair'}>
-                <span className={'fx-pair-name'}>TR</span>
-                {makeButton('Start all', () => this.setTR(true))}
-                {makeButton('Stop all', () => this.setTR(false))}
+                <span className={'fx-pair-name'}>{tr('TR')}</span>
+                {makeButton(tr('Start all'), () => this.setTR(true))}
+                {makeButton(tr('Stop all'), () => this.setTR(false))}
             </div>
         </>;
     }
@@ -153,22 +154,25 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
 
     private askBusOn() {
         this.setState({warning: {
-            action: 'Energize',
+            action: tr('Energize'),
             onOk: () => this.setBus(true),
             text: this.props.level.level === 'central-control' ?
-                'The bus of every connected coil will be energized. Make sure nobody is near them.' :
-                'The coil will be energized. Make sure nobody is near it.',
+                tr('The bus of every connected coil will be energized. Make sure nobody is near them.') :
+                tr('The coil will be energized. Make sure nobody is near it.'),
+            title: tr('Energize the coil?'),
         }});
     }
 
     private askDischarge() {
         this.setState({warning: {
-            action: 'Discharge',
+            action: tr('Discharge'),
             onOk: () => {
                 this.setState({discharging: true});
                 this.props.onDischarge();
             },
-            text: 'The bus is switched off and TR runs at low power (ontime 50 µs, 40 BPS) to discharge the coil.',
+            // tslint:disable-next-line:max-line-length
+            text: tr('The bus is switched off and TR runs at low power (ontime 50 µs, 40 BPS) to discharge the coil.'),
+            title: tr('Discharge the coil?'),
         }});
     }
 
@@ -176,10 +180,10 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
         const {warning} = this.state;
         const close = () => this.setState({warning: undefined});
         return <Modal show={warning !== undefined} onHide={close} centered>
-            <Modal.Header><Modal.Title>{warning?.action} the coil?</Modal.Title></Modal.Header>
+            <Modal.Header><Modal.Title>{warning?.title}</Modal.Title></Modal.Header>
             <Modal.Body>{warning?.text}</Modal.Body>
             <Modal.Footer>
-                <Button variant={'secondary'} onClick={close}>Abort</Button>
+                <Button variant={'secondary'} onClick={close}>{tr('Abort')}</Button>
                 <Button
                     variant={'primary'}
                     disabled={this.props.disabled}

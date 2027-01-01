@@ -1,5 +1,6 @@
 import React from 'react';
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil, ISliderState, IUD3State} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
@@ -111,7 +112,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
         let volumeSlider: React.JSX.Element;
         if (this.props.level.level === 'combined') {
             volumeSlider = <SimpleSlider
-                title={'Volume'}
+                title={tr('Volume')}
                 unit={'%'}
                 value={Math.floor(this.state.volumeFraction * 100)}
                 min={0}
@@ -133,7 +134,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 disabled={this.props.disabled}
                 onDischarge={coilIPC ? startDischarge : undefined}
             />
-            <section className={'fx-card fx-params'} aria-label={'Parameters'}>
+            <section className={'fx-card fx-params'} aria-label={tr('Parameters')}>
             <OntimeSlider
                 max={this.state.maxOntime}
                 valueAbsolute={this.state.ontimeAbs}
@@ -147,7 +148,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 level={this.props.level}
             />
             <SimpleSlider
-                title={'Breaks per second'}
+                title={tr('Breaks per second')}
                 unit={'BPS'}
                 value={this.state.bps}
                 min={20}
@@ -161,7 +162,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
             />
             {volumeSlider}
             <SimpleSlider
-                title={'Burst on'}
+                title={tr('Burst on')}
                 unit={'ms'}
                 value={this.state.burstOntime}
                 min={0}
@@ -174,7 +175,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
             <SimpleSlider
-                title={'Burst off'}
+                title={tr('Burst off')}
                 unit={'ms'}
                 value={this.state.burstOfftime}
                 min={0}
@@ -187,7 +188,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
                 {this.props.enableMIDI && <MidiSourceSelect
-                    label={'MIDI input'}
+                    label={tr('MIDI input')}
                     coil={coil}
                     usePreferredInput={this.props.level.level === 'combined'}
                 />}

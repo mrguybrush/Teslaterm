@@ -1,4 +1,5 @@
 import React from "react";
+import {tr} from "../../common/i18n";
 
 export interface MidiTimelineProps {
     positionSeconds: number;
@@ -59,26 +60,26 @@ export class MidiTimeline extends React.Component<MidiTimelineProps> {
                     style={{left: `${pct(this.props.positionSeconds)}%`}}
                     onMouseDown={this.startDrag('playhead')}
                     onClick={(ev) => ev.stopPropagation()}
-                    title={'Drag to seek'}
+                    title={tr('Drag to seek')}
                 />
                 {this.props.editableRange && <div
                     className={'tt-midi-timeline-handle tt-midi-timeline-handle-in'}
                     style={{left: `${inPct}%`}}
                     onMouseDown={this.startDrag('in')}
                     onClick={(ev) => ev.stopPropagation()}
-                    title={'Drag to set in point'}
+                    title={tr('Drag to set in point')}
                 />}
                 {this.props.editableRange && <div
                     className={'tt-midi-timeline-handle tt-midi-timeline-handle-out'}
                     style={{left: `${outPct}%`}}
                     onMouseDown={this.startDrag('out')}
                     onClick={(ev) => ev.stopPropagation()}
-                    title={'Drag to set out point'}
+                    title={tr('Drag to set out point')}
                 />}
             </div>
             <div className={'tt-midi-timeline-labels'}>
                 <span>{formatDuration(this.props.positionSeconds)}</span>
-                {this.props.editableRange && <span>Drag the ends to trim this song in the playlist</span>}
+                {this.props.editableRange && <span>{tr('Drag the ends to trim this song in the playlist')}</span>}
                 <span>{formatDuration(this.props.durationSeconds)}</span>
             </div>
         </div>;

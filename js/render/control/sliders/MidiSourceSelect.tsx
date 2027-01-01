@@ -1,6 +1,7 @@
 import React from "react";
 import {Form} from "react-bootstrap";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {IPC_CONSTANTS_TO_RENDERER} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
@@ -99,7 +100,7 @@ export class MidiSourceSelect extends TTComponent<MidiSelectProps, MidiSelectSta
             value={value}
             onChange={(ev) => this.onSelected(ev.target.value)}
         >
-            <option value={''}>None</option>
+            <option value={''}>{tr('None')}</option>
             {this.state.simulatedDeviceNames.map((name) => (
                 <option value={SIMULATED_PREFIX + name} key={'simulated-' + name}>{name}</option>
             ))}

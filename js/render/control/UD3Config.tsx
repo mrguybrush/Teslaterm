@@ -1,6 +1,7 @@
 import React, {CSSProperties} from "react";
 import {Button, Form, Tab, Tabs} from "react-bootstrap";
 import {CoilID} from "../../common/constants";
+import {TextKey, tr} from "../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {UD3ConfigOption, UD3ConfigType} from '../../common/IPCConstantsToRenderer';
 import {TTConfig} from "../../common/TTConfig";
@@ -24,8 +25,8 @@ interface IndexedOption {
     index: number;
 }
 
-const TAB_NAMES = [
-    'General', 'Timing', 'Feedback', 'IP', 'Serial', 'Current', 'NTC', 'Synthesizer',
+const TAB_NAMES: TextKey[] = [
+    'General', 'Timing', 'Feedback', 'IP', 'Serial', 'Current|electric', 'NTC', 'Synthesizer',
 ];
 
 export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
@@ -39,15 +40,15 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
             <div>
                 {this.makeTabs()}
                 <div className={'fx-dialog-actions'}>
-                    <Button variant={'secondary'} onClick={() => this.saveJSON()}>Save as JSON</Button>
-                    <Button variant={'secondary'} onClick={() => this.loadJSON()}>Load from JSON</Button>
+                    <Button variant={'secondary'} onClick={() => this.saveJSON()}>{tr('Save as JSON')}</Button>
+                    <Button variant={'secondary'} onClick={() => this.loadJSON()}>{tr('Load from JSON')}</Button>
                     <span className={'fx-top-spacer'}/>
-                    <Button variant={'secondary'} onClick={this.props.close}>Discard</Button>
-                    <Button variant={'warning'} onClick={() => this.sendAndClose()}>Send to UD3</Button>
+                    <Button variant={'secondary'} onClick={this.props.close}>{tr('Discard')}</Button>
+                    <Button variant={'warning'} onClick={() => this.sendAndClose()}>{tr('Send to UD3')}</Button>
                     <Button onClick={() => {
                         this.sendAndClose();
                         commands(this.props.coil).saveEEPROM();
-                    }}>Send & save to EEPROM</Button>
+                    }}>{tr('Send & save to EEPROM')}</Button>
                 </div>
             </div>
         );
@@ -70,7 +71,7 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
     }
 
     private makeOptionsTab(tabIndex: number, options: IndexedOption[]): React.JSX.Element {
-        const title = TAB_NAMES[tabIndex] || 'Unknown';
+        const title = tr(TAB_NAMES[tabIndex] || 'Unknown');
         return (
             <Tab title={title} key={tabIndex} eventKey={tabIndex}>
                 <Form className={'tt-modal-scrollable'}>
@@ -118,7 +119,9 @@ export class UD3Config extends TTComponent<UD3ConfigProps, UD3ConfigState> {
     }
 
     private makeMinMaxDesc(option: UD3ConfigOption) {
-        return <Form.Text className={'fx-num'}>{option.min} to {option.max}</Form.Text>;
+        return <Form.Text className={'fx-num'}>
+            {tr('{min} to {max}', {min: option.min, max: option.max})}
+        </Form.Text>;
     }
 
     private sendAndClose() {

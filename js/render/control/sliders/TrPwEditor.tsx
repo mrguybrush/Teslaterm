@@ -1,6 +1,7 @@
 import React from "react";
 import {Button, Form} from "react-bootstrap";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil} from "../../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil} from "../../../common/IPCConstantsToRenderer";
 import {processIPC} from "../../ipc/IPCProvider";
@@ -66,9 +67,9 @@ export class TrPwEditor extends TTComponent<TrPwEditorProps, TrPwEditorState> {
         return <div className={"fx-rail-block fx-field-row"}>
             <Form.Label
                 htmlFor={`max-tr-pw-${this.props.coil}`}
-                title={"max_tr_pw: longest ontime the UD3 allows in TR mode, in µs"}
+                title={tr('max_tr_pw: longest ontime the UD3 allows in TR mode, in µs')}
             >
-                Ontime limit
+                {tr('Ontime limit')}
             </Form.Label>
             <Form.Control
                 id={`max-tr-pw-${this.props.coil}`}
@@ -83,18 +84,18 @@ export class TrPwEditor extends TTComponent<TrPwEditorProps, TrPwEditorState> {
                 variant={"secondary"}
                 disabled={this.props.disabled}
                 onClick={() => this.requestValue()}
-                title={"Read the current value from the coil"}
+                title={tr('Read the current value from the coil')}
             >
-                Load
+                {tr('Load')}
             </Button>
             <Button
                 size={"sm"}
                 variant={this.state.saved ? "success" : "secondary"}
                 disabled={this.props.disabled}
                 onClick={() => this.save()}
-                title={"Send to the coil and store in its EEPROM"}
+                title={tr('Send to the coil and store in its EEPROM')}
             >
-                {this.state.saved ? "Saved" : "Save"}
+                {this.state.saved ? tr('Saved') : tr('Save')}
             </Button>
         </div>;
     }

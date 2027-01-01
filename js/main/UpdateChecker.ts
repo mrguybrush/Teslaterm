@@ -3,6 +3,7 @@ import {spawn} from "child_process";
 import * as fs from "fs";
 import * as https from "https";
 import * as path from "path";
+import {TextKey, tr} from "../common/i18n";
 import {AvailableVersion, IPC_CONSTANTS_TO_RENDERER} from "../common/IPCConstantsToRenderer";
 import {processIPC} from "./ipc/IPCProvider";
 
@@ -211,35 +212,37 @@ function buildUpdateScript(zipPath: string, stagingDir: string, installDir: stri
 export async function checkForUpdates() {
     pendingRelease = undefined;
     if (process.platform !== "win32") {
-        reportStatus("Automatic updates are only supported on Windows builds for now.", true);
+        reportStatus(tr('Automatic updates are only supported on Windows builds for now.'), true);
         return;
     }
     try {
-        reportStatus("Checking for updates...");
+        reportStatus(tr('Checking for updates...'));
         const [release] = await listFluxReleases();
         const currentVersion = app.getVersion();
         if (!release) {
-            reportStatus(`No TeslaTerm Flux release has been published yet (this is v${currentVersion}).`);
+            reportStatus(tr(
+                'No TeslaTerm Flux release has been published yet (this is v{version}).', {version: currentVersion},
+            ));
             return;
         }
         if (!isNewerVersion(release.tag_name, currentVersion)) {
-            reportStatus(`Already up to date (v${currentVersion}).`);
+            reportStatus(tr('Already up to date (v{version}).', {version: currentVersion}));
             return;
         }
         const asset = release.assets.find((a) => a.name === WINDOWS_ASSET_NAME);
         if (!asset) {
-            reportStatus(`Release ${release.tag_name} has no Windows build attached.`, true);
+            reportStatus(tr('Release {tag} has no Windows build attached.', {tag: release.tag_name}), true);
             return;
         }
         pendingRelease = release;
         reportStatus(
-            `Update available: ${release.tag_name} (currently v${currentVersion}).`,
+            tr('Update available: {tag} (currently v{version}).', {tag: release.tag_name, version: currentVersion}),
             false,
             true,
             release.body || undefined,
         );
     } catch (e) {
-        reportStatus(`Update check failed: ${e.message || e}`, true);
+        reportStatus(tr('Update check failed: {error}', {error: e.message || e}), true);
     }
 }
 
@@ -248,7 +251,7 @@ export async function checkForUpdates() {
 // should show them in.
 export async function listAvailableVersions() {
     if (process.platform !== "win32") {
-        reportStatus("Automatic updates are only supported on Windows builds for now.", true);
+        reportStatus(tr('Automatic updates are only supported on Windows builds for now.'), true);
         return;
     }
     try {
@@ -257,10 +260,10 @@ export async function listAvailableVersions() {
             .map((r) => ({name: r.name || r.tag_name, publishedAt: r.published_at || "", tag: r.tag_name}));
         processIPC.send(IPC_CONSTANTS_TO_RENDERER.availableVersions, versions);
         if (versions.length === 0) {
-            reportStatus("No TeslaTerm Flux release has been published yet.");
+            reportStatus(tr('No TeslaTerm Flux release has been published yet.'));
         }
     } catch (e) {
-        reportStatus(`Failed to list versions: ${e.message || e}`, true);
+        reportStatus(tr('Failed to list versions: {error}', {error: e.message || e}), true);
     }
 }
 
@@ -269,54 +272,56 @@ export async function listAvailableVersions() {
 // currently running. downloadAndInstallUpdate() below doesn't care which of those it is.
 export async function selectVersion(tag: string) {
     if (process.platform !== "win32") {
-        reportStatus("Automatic updates are only supported on Windows builds for now.", true);
+        reportStatus(tr('Automatic updates are only supported on Windows builds for now.'), true);
         return;
     }
     try {
-        reportStatus(`Loading ${tag}...`);
+        reportStatus(tr('Loading {tag}...', {tag}));
         const release = await httpGetJson<GithubRelease>(
             `https://api.github.com/repos/${REPO}/releases/tags/${encodeURIComponent(tag)}`,
         );
         const asset = release.assets.find((a) => a.name === WINDOWS_ASSET_NAME);
         if (!asset) {
-            reportStatus(`Release ${release.tag_name} has no Windows build attached.`, true);
+            reportStatus(tr('Release {tag} has no Windows build attached.', {tag: release.tag_name}), true);
             return;
         }
         pendingRelease = release;
         const currentVersion = app.getVersion();
         const currentTag = currentVersion.replace(/^v/i, "");
         const releaseVersion = release.tag_name.replace(/^(flux-)?v/i, "");
-        const action = releaseVersion === currentTag
-            ? "Reinstall"
-            : isNewerVersion(release.tag_name, currentVersion) ? "Update" : "Downgrade";
+        const message: TextKey = releaseVersion === currentTag
+            ? 'Reinstall of {tag} selected (currently v{version}).'
+            : isNewerVersion(release.tag_name, currentVersion)
+                ? 'Update to {tag} selected (currently v{version}).'
+                : 'Downgrade to {tag} selected (currently v{version}).';
         reportStatus(
-            `${action} to ${release.tag_name} selected (currently v${currentVersion}).`,
+            tr(message, {tag: release.tag_name, version: currentVersion}),
             false,
             true,
             release.body || undefined,
         );
     } catch (e) {
-        reportStatus(`Failed to load ${tag}: ${e.message || e}`, true);
+        reportStatus(tr('Failed to load {tag}: {error}', {error: e.message || e, tag}), true);
     }
 }
 
 export async function downloadAndInstallUpdate() {
     const release = pendingRelease;
     if (!release) {
-        reportStatus("Check for updates first.", true);
+        reportStatus(tr('Check for updates first.'), true);
         return;
     }
     const asset = release.assets.find((a) => a.name === WINDOWS_ASSET_NAME);
     try {
-        reportStatus(`Downloading ${release.tag_name}... (0%)`);
+        reportStatus(tr('Downloading {tag}... ({percent}%)', {percent: 0, tag: release.tag_name}));
         const tempDir = fs.mkdtempSync(path.join(app.getPath("temp"), "teslaterm-update-"));
         const zipPath = path.join(tempDir, WINDOWS_ASSET_NAME);
         await httpDownload(asset.browser_download_url, zipPath, asset.size, (percent) => {
             processIPC.send(IPC_CONSTANTS_TO_RENDERER.updateDownloadProgress, percent);
-            reportStatus(`Downloading ${release.tag_name}... (${percent}%)`);
+            reportStatus(tr('Downloading {tag}... ({percent}%)', {percent, tag: release.tag_name}));
         });
 
-        reportStatus("Installing update and restarting...");
+        reportStatus(tr('Installing update and restarting...'));
         const stagingDir = path.join(tempDir, "extracted");
         const installDir = path.dirname(app.getPath("exe"));
         const exeName = path.basename(app.getPath("exe"));
@@ -357,9 +362,9 @@ export async function downloadAndInstallUpdate() {
         setTimeout(quitOnce, HELPER_LAUNCH_TIMEOUT_MS);
         child.once("error", (err) => {
             quit = true;
-            reportStatus(`Update failed to start: ${err.message || err}`, true);
+            reportStatus(tr('Update failed to start: {error}', {error: err.message || String(err)}), true);
         });
     } catch (e) {
-        reportStatus(`Update failed: ${e.message || e}`, true);
+        reportStatus(tr('Update failed: {error}', {error: e.message || e}), true);
     }
 }

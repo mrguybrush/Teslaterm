@@ -26,8 +26,8 @@
 .tt-midi-lists { flex: 1 1 0; display: grid; grid-template: minmax(0, 1fr) / 1fr 1fr; gap: 10px; min-height: 0; }
 .tt-midi-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
 .tt-midi-list-header { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; min-height: 42px; padding: 5px 6px 5px 13px; border-bottom: 1px solid var(--line); font: 600 15px/1.2 var(--font-inst); }
-.tt-midi-saved-bar { display: flex; align-items: center; gap: 5px; margin-left: auto; }
-.tt-midi-saved-bar .form-select { width: 9.5em; }
+.tt-midi-saved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: 0 1 auto; margin-left: auto; }
+.tt-midi-saved-bar .form-select { flex: 1 1 5.5em; width: auto; min-width: 0; max-width: 9.5em; }
 .tt-midi-list-body { flex: 1 1 0; min-height: 0; padding: 4px; overflow-y: auto; }
 .tt-midi-list-empty { margin: 0; padding: 14px 10px; color: var(--ink-3); }
 .tt-midi-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border-radius: var(--r-s); cursor: grab; user-select: none; }
@@ -62,12 +62,12 @@
 .tt-piano-metronome-dot { width: 11px; height: 11px; margin-left: -3px; border-radius: 50%; background: var(--raise-2); }
 .tt-piano-metronome-dot.active { background: var(--copper-fill); box-shadow: 0 0 10px var(--copper-fill); }
 .fx-piano-modules { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.fx-piano-modules .fx-seg > button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 31px; padding: 0 6px; }
+.fx-piano-modules .fx-seg > button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 31px; padding: 0 4px; }
 .fx-piano-modules .fx-seg .fx-lamp { width: 7px; height: 7px; box-shadow: none; }
 .fx-piano-module { flex: 1 1 0; display: flex; flex-direction: column; gap: 11px; min-height: 0; padding: 2px 8px 2px 4px; overflow-y: auto; }
 .fx-piano-module p { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
 .fx-piano-module .fx-module-row p { margin: -2px 0 0 43px; }
-.fx-module-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fx-module-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .tt-piano-loop-layer { padding: 5px 6px 5px 12px; border-radius: var(--r-s); background: var(--copper-soft); }
 .tt-piano-loop-layer.muted { background: var(--raise); color: var(--ink-3); }
 .tt-piano-loop-layer small { margin-left: 6px; color: var(--ink-3); }

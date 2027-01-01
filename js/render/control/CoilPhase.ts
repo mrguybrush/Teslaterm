@@ -1,3 +1,4 @@
+import {tr} from "../../common/i18n";
 import {ConnectionStatus, IUD3State} from "../../common/IPCConstantsToRenderer";
 
 export type PhaseKey = 'offline' | 'busy' | 'standby' | 'energized' | 'live' | 'killed';
@@ -17,23 +18,23 @@ export interface CoilPhase {
 export function getCoilPhase(connection: ConnectionStatus, ud: IUD3State): CoilPhase {
     switch (connection) {
         case ConnectionStatus.IDLE:
-            return {key: 'offline', word: 'Offline', detail: 'No connection to the coil'};
+            return {key: 'offline', word: tr('Offline'), detail: tr('No connection to the coil')};
         case ConnectionStatus.CONNECTING:
-            return {key: 'busy', word: 'Connecting', detail: 'Waiting for the UD3 to answer'};
+            return {key: 'busy', word: tr('Connecting'), detail: tr('Waiting for the UD3 to answer')};
         case ConnectionStatus.RECONNECTING:
-            return {key: 'busy', word: 'Reconnecting', detail: 'Connection lost, trying again'};
+            return {key: 'busy', word: tr('Reconnecting'), detail: tr('Connection lost, trying again')};
         case ConnectionStatus.BOOTLOADING:
-            return {key: 'busy', word: 'Updating', detail: 'Firmware is being written'};
+            return {key: 'busy', word: tr('Updating'), detail: tr('Firmware is being written')};
     }
     if (ud.killBitSet) {
-        return {key: 'killed', word: 'Killed', detail: 'Reset the kill bit to run again'};
+        return {key: 'killed', word: tr('Killed'), detail: tr('Reset the kill bit to run again')};
     } else if (ud.busActive && ud.transientActive) {
-        return {key: 'live', word: 'Live', detail: 'Bus energized, interrupter running'};
+        return {key: 'live', word: tr('Live'), detail: tr('Bus energized, interrupter running')};
     } else if (ud.busActive) {
-        return {key: 'energized', word: 'Energized', detail: 'Bus is up, interrupter stopped'};
+        return {key: 'energized', word: tr('Energized'), detail: tr('Bus is up, interrupter stopped')};
     } else if (ud.transientActive) {
-        return {key: 'energized', word: 'Running', detail: 'Interrupter running, bus off'};
+        return {key: 'energized', word: tr('Running'), detail: tr('Interrupter running, bus off')};
     } else {
-        return {key: 'standby', word: 'Standby', detail: 'Bus off, interrupter stopped'};
+        return {key: 'standby', word: tr('Standby'), detail: tr('Bus off, interrupter stopped')};
     }
 }

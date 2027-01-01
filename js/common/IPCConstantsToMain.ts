@@ -1,3 +1,4 @@
+import {Language} from "./i18n";
 import {EqPoint} from "./MidiEqualizer";
 import {
     MidiPlaylistEntry,
@@ -105,6 +106,7 @@ export const IPC_CONSTANTS_TO_MAIN = {
     setVideoDeviceId: makeKey<string>('setVideoDeviceId'),
     setAutonomousPresets: makeKey<AutonomousPreset[]>('setAutonomousPresets'),
     setDarkMode: makeKey<boolean>('setDarkMode'),
+    setLanguage: makeKey<Language>('setLanguage'),
     setScopeBackgroundColor: makeKey<string>('setScopeBackgroundColor'),
     setScopeGridColor: makeKey<string>('setScopeGridColor'),
     setScopeLineWidth: makeKey<number>('setScopeLineWidth'),

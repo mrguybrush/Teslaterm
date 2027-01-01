@@ -1,3 +1,5 @@
+import {tr} from "../../common/i18n";
+
 export type WebcamConsumer = 'preview' | 'recording';
 
 type StreamListener = (stream?: MediaStream) => void;
@@ -125,7 +127,7 @@ class WebcamManager {
         // Everyone may have released again while the camera was opening.
         if (this.consumers.size === 0) {
             stopTracks(stream);
-            throw new Error('Webcam released before it finished opening');
+            throw new Error(tr('Webcam released before it finished opening'));
         }
         this.stream = stream;
         this.notify();

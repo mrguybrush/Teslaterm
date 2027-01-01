@@ -3,6 +3,7 @@ import {Button, Modal, ProgressBar} from "react-bootstrap";
 import {BoxArrowUp, Cpu, ExclamationTriangle, Save, Sliders2, Tools} from "react-bootstrap-icons";
 import Dropdown from "react-bootstrap/Dropdown";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil, IPCToMainKey} from "../../../common/IPCConstantsToMain";
 import {
     getToRenderIPCPerCoil,
@@ -13,6 +14,7 @@ import {TTConfig} from "../../../common/TTConfig";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
 import {TTDropdown} from "../../TTDropdown";
+import {CodeText} from "../../ui/CodeText";
 import {Alarms} from "../Alarms";
 import {UD3Config} from "../UD3Config";
 
@@ -55,20 +57,23 @@ export class CommandsMenuItem extends TTComponent<CommandsMenuProps, CommandsSta
         const coilIPC = getToMainIPCPerCoil(this.props.coil);
         const send = <T, >(channel: IPCToMainKey<T>, arg: T) => () => processIPC.send(channel, arg);
         return <>
-            <TTDropdown title={<><Tools/> Coil setup</>} alignEnd={true}>
-                {this.makeItem(<Sliders2/>, 'Settings', send(coilIPC.menu.requestUDConfig, undefined))}
-                {this.makeItem(<Save/>, 'Save EEPROM', () => this.setState({
+            <TTDropdown
+                title={<><Tools/> <span className={'fx-top-label'}>{tr('Coil setup')}</span></>}
+                alignEnd={true}
+            >
+                {this.makeItem(<Sliders2/>, tr('Settings'), send(coilIPC.menu.requestUDConfig, undefined))}
+                {this.makeItem(<Save/>, tr('Save EEPROM'), () => this.setState({
                     onOk: send(coilIPC.commands.saveEEPROM, undefined),
-                    warningText: 'The current configuration replaces the one stored in the EEPROM.',
+                    warningText: tr('The current configuration replaces the one stored in the EEPROM.'),
                 }))}
                 {this.makeItem(
-                    <ExclamationTriangle/>, 'Show alarms', send(coilIPC.menu.requestAlarmList, undefined), true,
+                    <ExclamationTriangle/>, tr('Show alarms'), send(coilIPC.menu.requestAlarmList, undefined), true,
                 )}
                 <Dropdown.Divider/>
                 {this.makeItem(
-                    <BoxArrowUp/>, 'Export Flight Recording', send(coilIPC.dumpFlightRecorder, this.props.coil), true,
+                    <BoxArrowUp/>, tr('Export Flight Recording'), send(coilIPC.dumpFlightRecorder, this.props.coil), true,
                 )}
-                {this.makeItem(<Cpu/>, 'Firmware update...', () => this.setState({showFirmwareModal: true}))}
+                {this.makeItem(<Cpu/>, tr('Firmware update...'), () => this.setState({showFirmwareModal: true}))}
             </TTDropdown>
             {this.makeWarningModal()}
             {this.makeConfigModal()}
@@ -94,14 +99,14 @@ export class CommandsMenuItem extends TTComponent<CommandsMenuProps, CommandsSta
             onHide={closeModal}
         >
             <Modal.Header>
-                <Modal.Title>Save to EEPROM?</Modal.Title>
+                <Modal.Title>{tr('Save to EEPROM?')}</Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 {this.state.warningText}
             </Modal.Body>
             <Modal.Footer>
-                <Button variant="secondary" onClick={closeModal}>Abort</Button>
-                <Button variant="primary" onClick={confirm} disabled={this.props.disabled}>Save</Button>
+                <Button variant="secondary" onClick={closeModal}>{tr('Abort')}</Button>
+                <Button variant="primary" onClick={confirm} disabled={this.props.disabled}>{tr('Save')}</Button>
             </Modal.Footer>
         </Modal>;
     }
@@ -113,8 +118,8 @@ export class CommandsMenuItem extends TTComponent<CommandsMenuProps, CommandsSta
             size={'lg'}
             onHide={closeModal}
         >
-            <Modal.Header closeButton={true}>
-                <Modal.Title>Coil settings</Modal.Title>
+            <Modal.Header closeLabel={tr('Close')} closeButton={true}>
+                <Modal.Title>{tr('Coil settings')}</Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 <UD3Config
@@ -134,8 +139,8 @@ export class CommandsMenuItem extends TTComponent<CommandsMenuProps, CommandsSta
             size={'lg'}
             onHide={close}
         >
-            <Modal.Header closeButton={true}>
-                <Modal.Title>Alarms</Modal.Title>
+            <Modal.Header closeLabel={tr('Close')} closeButton={true}>
+                <Modal.Title>{tr('Alarms')}</Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 <Alarms alarms={this.state.alarmList || []} close={close}/>
@@ -152,24 +157,25 @@ export class CommandsMenuItem extends TTComponent<CommandsMenuProps, CommandsSta
             }
         };
         return <Modal show={this.state.showFirmwareModal ?? false} onHide={close}>
-            <Modal.Header closeButton={!uploading}>
-                <Modal.Title>Firmware update</Modal.Title>
+            <Modal.Header closeLabel={tr('Close')} closeButton={!uploading}>
+                <Modal.Title>{tr('Firmware update')}</Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 <p>
-                    Pick a <code>.cyacd</code> file to update the UD3's own firmware, or a{' '}
-                    <code>.hex</code> file to update Fibernet's firmware. Nothing is sent to the
-                    coil until you press Update below.
+                    <CodeText
+                        // tslint:disable-next-line:max-line-length
+                        text={tr('Pick a `.cyacd` file to update the UD3\'s own firmware, or a `.hex` file to update Fibernet\'s firmware. Nothing is sent to the coil until you press Update below.')}
+                    />
                 </p>
                 <Button
                     variant={'secondary'}
                     disabled={uploading}
                     onClick={() => processIPC.send(coilIPC.commands.pickFirmwareFile, undefined)}
                 >
-                    Choose file...
+                    {tr('Choose file...')}
                 </Button>
                 <div className={'tt-firmware-picked-file'}>
-                    {this.state.firmwareFileName ?? 'No file selected'}
+                    {this.state.firmwareFileName ?? tr('No file selected')}
                 </div>
                 {uploading && <ProgressBar
                     className={'tt-firmware-progress'}
@@ -180,13 +186,13 @@ export class CommandsMenuItem extends TTComponent<CommandsMenuProps, CommandsSta
                 />}
             </Modal.Body>
             <Modal.Footer>
-                <Button variant={'secondary'} onClick={close} disabled={uploading}>Cancel</Button>
+                <Button variant={'secondary'} onClick={close} disabled={uploading}>{tr('Cancel')}</Button>
                 <Button
                     variant={'primary'}
                     disabled={uploading || !this.state.firmwareFileName}
                     onClick={() => processIPC.send(coilIPC.commands.confirmFirmwareUpload, undefined)}
                 >
-                    Update
+                    {tr('Update')}
                 </Button>
             </Modal.Footer>
         </Modal>;

@@ -1,4 +1,5 @@
 import React from "react";
+import {TextKey, tr} from "../../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {ConnectionStatus} from "../../../common/IPCConstantsToRenderer";
 import {TTConfig} from "../../../common/TTConfig";
@@ -26,21 +27,21 @@ export interface ControlTabProps {
 function getCombinedPhase(coils: CoilState[]): CoilPhase {
     const phases = coils.map((coil) => getCoilPhase(coil.connection, coil.ud));
     const total = coils.length;
-    const describe = (key: CoilPhase['key'], verb: string) => {
+    const describe = (key: CoilPhase['key'], text: TextKey) => {
         const count = phases.filter((phase) => phase.key === key).length;
-        return count > 0 ? `${count} of ${total} ${verb}` : undefined;
+        return count > 0 ? tr(text, {count, total}) : undefined;
     };
     const parts = {
-        killed: describe('killed', 'killed'),
-        live: describe('live', 'live'),
-        energized: describe('energized', 'energized'),
-        busy: describe('busy', 'connecting'),
-        offline: describe('offline', 'offline'),
+        killed: describe('killed', '{count} of {total} killed'),
+        live: describe('live', '{count} of {total} live'),
+        energized: describe('energized', '{count} of {total} energized'),
+        busy: describe('busy', '{count} of {total} connecting'),
+        offline: describe('offline', '{count} of {total} offline'),
     };
     const key = (Object.keys(parts) as Array<keyof typeof parts>).find((k) => parts[k]) || 'standby';
-    const word = key === 'standby' ? 'Standby' : phases.find((phase) => phase.key === key).word;
+    const word = key === 'standby' ? tr('Standby') : phases.find((phase) => phase.key === key).word;
     const detail = Object.values(parts).filter((part) => part).join(', ');
-    return {key, word, detail: detail || `All ${total} coils ready, bus off`};
+    return {key, word, detail: detail || tr('All {total} coils ready, bus off', {total})};
 }
 
 export class CentralControlTab extends TTComponent<ControlTabProps, {}> {
@@ -53,7 +54,7 @@ export class CentralControlTab extends TTComponent<ControlTabProps, {}> {
         return (
             <div className={'fx-coil'}>
                 <MenuBar
-                    title={`${this.props.coils.length} coils`}
+                    title={tr('{count} coils', {count: this.props.coils.length})}
                     phase={phase}
                     connectionStatus={ConnectionStatus.CONNECTED}
                     ttConfig={this.props.ttConfig}
@@ -70,7 +71,10 @@ export class CentralControlTab extends TTComponent<ControlTabProps, {}> {
                             <div className={'fx-card fx-central-midi'}>
                                 {this.props.coils.map((coil) => <MidiSourceSelect
                                     coil={coil.id}
-                                    label={`MIDI input for ${coil.name || `coil ${coil.id}`}`}
+                                    label={tr(
+                                        'MIDI input for {name}',
+                                        {name: coil.name || tr('Coil {id}', {id: coil.id})},
+                                    )}
                                     key={coil.id}
                                 />)}
                             </div>}

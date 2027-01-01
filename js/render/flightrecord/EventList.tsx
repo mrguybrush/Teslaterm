@@ -1,5 +1,6 @@
 import {Table} from "react-bootstrap";
 import {ParsedEvent} from "../../common/FlightRecorderTypes";
+import {tr} from "../../common/i18n";
 import {TTComponent} from "../TTComponent";
 import {FRFilter} from "./EventFilter";
 import {FREventRow} from "./FREventRow";
@@ -28,10 +29,10 @@ export class FREventList extends TTComponent<EventListProps, {}> {
             <Table>
                 <thead>
                     <tr>
-                        <th>Time</th>
-                        <th>Type</th>
-                        <th>Direction</th>
-                        <th>Message</th>
+                        <th>{tr('Time')}</th>
+                        <th>{tr('Type')}</th>
+                        <th>{tr('Direction')}</th>
+                        <th>{tr('Message')}</th>
                     </tr>
                 </thead>
                 <tbody>

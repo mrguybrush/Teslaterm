@@ -1,7 +1,9 @@
 import React from "react";
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {getToRenderIPCPerCoil, MeterConfig, SetMeters} from "../../common/IPCConstantsToRenderer";
 import {TTComponent} from "../TTComponent";
+import {CodeText} from "../ui/CodeText";
 import {fillStyle} from "../ui/fill";
 
 // The UD3 sends these as ordinary meters. They are looked up by name rather than by meter id so a
@@ -121,9 +123,11 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         if (!everReceived) {
             return <div className={'tt-gdt-panel'}>
                 <div className={'fx-empty'}>
-                    <b>No switching times yet</b>
+                    <b>{tr('No switching times yet')}</b>
                     <span>
-                        Needs firmware that sends the <code>Ontime_eff</code> and <code>Pulse_eff</code> channels.
+                        <CodeText
+                            text={tr('Needs firmware that sends the `Ontime_eff` and `Pulse_eff` channels.')}
+                        />
                     </span>
                 </div>
             </div>;
@@ -178,14 +182,14 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
             <div className={'v'}>{v}</div>
         </div>;
         return <div className={'tt-gdt-readout'}>
-            {cell('Ontime', ontime.toFixed(1) + ' µs')}
-            {cell('Offtime', Math.max(pulse - ontime, 0).toFixed(1) + ' µs')}
+            {cell(tr('Ontime'), ontime.toFixed(1) + ' µs')}
+            {cell(tr('Offtime'), Math.max(pulse - ontime, 0).toFixed(1) + ' µs')}
             {/* derived from the duty, since the UD3 reports the pulse and not the note spacing */}
-            {cell('Note period', duty > 0 ? span.toFixed(0) + ' µs' : '—')}
-            {cell('Note rate', duty > 0 && span > 0 ? (1e6 / span).toFixed(0) + ' Hz' : '—')}
-            {cell('Duty', duty > 0 ? duty.toFixed(1) + ' %' : '—')}
-            {cell('Fres', fres > 0 ? fres.toFixed(1) + ' kHz' : '—')}
-            {cell('Cycles', cycles > 0 ? cycles.toFixed(1) : '—')}
+            {cell(tr('Note period'), duty > 0 ? span.toFixed(0) + ' µs' : '—')}
+            {cell(tr('Note rate'), duty > 0 && span > 0 ? (1e6 / span).toFixed(0) + ' Hz' : '—')}
+            {cell(tr('Duty'), duty > 0 ? duty.toFixed(1) + ' %' : '—')}
+            {cell(tr('Fres'), fres > 0 ? fres.toFixed(1) + ' kHz' : '—')}
+            {cell(tr('Cycles'), cycles > 0 ? cycles.toFixed(1) : '—')}
         </div>;
     }
 
@@ -265,7 +269,7 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
         const maxOffset = Math.max(this.spanUs() - windowUs, 0);
         return <div className={'tt-gdt-controls'}>
             <label>
-                Zoom
+                {tr('Zoom')}
                 <input
                     type={'range'}
                     className={'fx-range'}
@@ -279,7 +283,7 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
                 <span className={'fx-num'}>{formatUs(windowUs)}</span>
             </label>
             <label>
-                Pan
+                {tr('Pan')}
                 <input
                     type={'range'}
                     className={'fx-range'}
@@ -295,7 +299,7 @@ export class GDTPanel extends TTComponent<GDTPanelProps, GDTPanelState> {
             <button
                 type={'button'} className={'btn btn-secondary btn-sm'}
                 onClick={() => this.setState({zoom: 1, offset: 0})}
-            >Fit</button>
+            >{tr('Fit')}</button>
         </div>;
     }
 

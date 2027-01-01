@@ -1,3 +1,5 @@
+import {TextKey} from "./i18n";
+
 export enum TelemetryEvent {
     GAUGE = 1,
     GAUGE_CONF = 2,
@@ -45,7 +47,7 @@ CONNECTION_TYPES_BY_NAME.set('udpmin', UD3ConnectionType.udp_min);
 CONNECTION_TYPES_BY_NAME.set('min', UD3ConnectionType.serial_min);
 CONNECTION_TYPES_BY_NAME.set('serial', UD3ConnectionType.serial_plain);
 
-export const CONNECTION_TYPE_DESCS = new Map<UD3ConnectionType, string>();
+export const CONNECTION_TYPE_DESCS = new Map<UD3ConnectionType, TextKey>();
 CONNECTION_TYPE_DESCS.set(UD3ConnectionType.udp_min, "MIN over UDP");
 CONNECTION_TYPE_DESCS.set(UD3ConnectionType.serial_min, "Serial (MIN)");
 CONNECTION_TYPE_DESCS.set(UD3ConnectionType.serial_plain, "Serial (Plain)");

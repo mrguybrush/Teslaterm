@@ -3,6 +3,7 @@ import React from "react";
 import {Button, Modal, Nav, Tab} from "react-bootstrap";
 import {Grid1x2Fill} from "react-bootstrap-icons";
 import {CoilID, coilSuffix} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {ConfirmReply, getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
     ConfirmationRequest,
@@ -123,7 +124,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
                     <div className={'fx-multi'}>
                         <div className={'fx-coil-tabs'}>
                             <Nav as={'nav'}>
-                                <Nav.Link eventKey={'control'}><Grid1x2Fill/> All coils</Nav.Link>
+                                <Nav.Link eventKey={'control'}><Grid1x2Fill/> {tr('All coils')}</Nav.Link>
                                 {this.props.coils.map((coil) => this.renderTabTitle(coil))}
                             </Nav>
                             {this.makeCloseButton()}
@@ -156,7 +157,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
         const phase = getCoilPhase(connection, ud);
         return <Nav.Link eventKey={'coil' + coilSuffix(coil)} key={coil} title={phase.detail}>
             <span className={'fx-lamp ' + phase.key}/>
-            {name || 'Unknown UD3'}
+            {name || tr('Unknown UD3')}
             <small>{phase.word}</small>
         </Nav.Link>;
     }
@@ -179,9 +180,9 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             return <Button
                 variant={"warning"}
                 onClick={() => this.props.coils.forEach(disconnectCoil)}
-            >Disconnect all</Button>;
+            >{tr('Disconnect all')}</Button>;
         } else {
-            return <Button variant={"warning"} onClick={this.props.returnToConnect}>Close</Button>;
+            return <Button variant={"warning"} onClick={this.props.returnToConnect}>{tr('Close')}</Button>;
         }
     }
 
@@ -224,8 +225,8 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             </Modal.Header>}
             <Modal.Body>{this.state.scriptPopup.message}</Modal.Body>
             <Modal.Footer>
-                <Button variant={'primary'} onClick={() => confirm(true)}>Confirm</Button>
-                <Button variant={'secondary'} onClick={() => confirm(false)}>Abort script</Button>
+                <Button variant={'primary'} onClick={() => confirm(true)}>{tr('Confirm')}</Button>
+                <Button variant={'secondary'} onClick={() => confirm(false)}>{tr('Abort script')}</Button>
             </Modal.Footer>
         </Modal>;
     }

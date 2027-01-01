@@ -2,6 +2,7 @@ import React from "react";
 import {Button} from "react-bootstrap";
 import {FileEarmarkCode, MoonStars, MusicNoteBeamed, Sun} from "react-bootstrap-icons";
 import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
 import {ConnectionStatus, IPC_CONSTANTS_TO_RENDERER, IUD3State} from "../../../common/IPCConstantsToRenderer";
 import {TTConfig} from "../../../common/TTConfig";
@@ -28,18 +29,18 @@ function getConnectionButtonText(status: ConnectionStatus) {
     switch (status) {
         case ConnectionStatus.CONNECTING:
         case ConnectionStatus.RECONNECTING:
-            return 'Abort connection';
+            return tr('Abort connection');
         case ConnectionStatus.IDLE:
-            return 'Close';
+            return tr('Close');
         case ConnectionStatus.CONNECTED:
-            return 'Disconnect';
+            return tr('Disconnect');
         case ConnectionStatus.BOOTLOADING:
-            return 'Abort bootloading';
+            return tr('Abort bootloading');
     }
 }
 
 export function ThemeToggle(props: { darkMode: boolean, setDarkMode: (newVal: boolean) => any }) {
-    const label = `Switch to ${props.darkMode ? 'light' : 'dark'} mode`;
+    const label = props.darkMode ? tr('Switch to light mode') : tr('Switch to dark mode');
     return <button
         type={'button'}
         className={'fx-icon-btn'}
@@ -59,13 +60,15 @@ export class MenuBar extends TTComponent<MenuProps, {}> {
                 <div style={{minWidth: 0}}>
                     <div className={'fx-ident-name'} title={this.props.title}>{this.props.title}</div>
                     <div className={'fx-ident-sub'}>
-                        {this.props.connectionStatus === ConnectionStatus.CONNECTED ? 'Connected' : phase.word}
+                        {this.props.connectionStatus === ConnectionStatus.CONNECTED ? tr('Connected') : phase.word}
                     </div>
                 </div>
             </div>
             {level.level !== 'single-coil' && <>
                 <StartStopMenuItem
-                    subject={'media file'}
+                    name={tr('Media file')}
+                    startText={tr('Start media file')}
+                    stopText={tr('Stop media file')}
                     icon={<MusicNoteBeamed/>}
                     startKey={IPC_CONSTANTS_TO_MAIN.menu.startMedia}
                     stopKey={IPC_CONSTANTS_TO_MAIN.menu.stopMedia}
@@ -73,7 +76,9 @@ export class MenuBar extends TTComponent<MenuProps, {}> {
                     disabled={!allowInteraction}
                 />
                 <StartStopMenuItem
-                    subject={'script'}
+                    name={tr('Script')}
+                    startText={tr('Start script')}
+                    stopText={tr('Stop script')}
                     icon={<FileEarmarkCode/>}
                     startKey={IPC_CONSTANTS_TO_MAIN.script.startScript}
                     stopKey={IPC_CONSTANTS_TO_MAIN.script.stopScript}
@@ -100,7 +105,7 @@ export class MenuBar extends TTComponent<MenuProps, {}> {
         const coilIPC = getToMainIPCPerCoil(level.coil);
         if (level.level === 'single-coil' && connectionStatus === ConnectionStatus.IDLE) {
             return <Button variant={'warning'} onClick={() => processIPC.send(coilIPC.menu.reconnect, undefined)}>
-                Reconnect
+                {tr('Reconnect')}
             </Button>;
         }
         return <Button

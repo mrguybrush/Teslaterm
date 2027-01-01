@@ -1,4 +1,5 @@
 import React from 'react';
+import {tr} from "../../../common/i18n";
 import {TTComponent} from "../../TTComponent";
 import {fillStyle} from "../../ui/fill";
 import {NumberField} from "../../ui/NumberField";
@@ -55,7 +56,7 @@ export class SimpleSlider extends TTComponent<SimpleSliderProps, {}> {
             <input
                 className={visuallyEnabled ? 'tt-slider' : 'tt-slider-gray'}
                 type={'range'}
-                aria-label={`${title} slider`}
+                aria-label={tr('{name} slider', {name: title})}
                 min={min}
                 max={max}
                 value={value}

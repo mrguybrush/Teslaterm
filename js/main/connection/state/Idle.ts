@@ -1,4 +1,5 @@
 import {CoilID, CONNECTION_TYPE_DESCS, UD3ConnectionType} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
 import {ConnectionStatus} from "../../../common/IPCConstantsToRenderer";
 import {
     SerialConnectionOptions,
@@ -66,7 +67,10 @@ export class Idle implements IConnectionState {
             default:
                 ipcs.connectionUI.sendConnectionError(
                     coil,
-                    `Connection type "${CONNECTION_TYPE_DESCS.get(type)}" (${type}) is currently not supported`,
+                    tr(
+                        'Connection type "{name}" ({type}) is currently not supported',
+                        {name: tr(CONNECTION_TYPE_DESCS.get(type)), type},
+                    ),
                 );
                 return undefined;
         }
@@ -93,7 +97,7 @@ async function connectSerial(
                 return create(coil, port.path, options.baudrate);
             }
         }
-        ipcs.connectionUI.sendConnectionError(coil, "Did not find device with specified product/vendor ID");
+        ipcs.connectionUI.sendConnectionError(coil, tr('Did not find device with specified product/vendor ID'));
         return undefined;
     } else {
         return create(coil, options.serialPort, options.baudrate);
@@ -107,7 +111,7 @@ async function connectUDP(coil: CoilID, options: UDPConnectionOptions) {
                 return createMinUDPConnection(coil, options.udpMinPort, port.remoteIP);
             }
         }
-        ipcs.connectionUI.sendConnectionError(coil, "Did not find UD3 with specified name");
+        ipcs.connectionUI.sendConnectionError(coil, tr('Did not find UD3 with specified name'));
         return undefined;
     } else {
         return createMinUDPConnection(coil, options.udpMinPort, addressFromString(options.remoteIP));

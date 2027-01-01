@@ -1,3 +1,4 @@
+import {tr} from "../../../common/i18n";
 import {ConnectionStatus, ToastSeverity} from "../../../common/IPCConstantsToRenderer";
 import {ipcs} from "../../ipc/IPCProvider";
 import {TerminalHandle, UD3Connection} from "../types/UD3Connection";
@@ -33,7 +34,9 @@ export class Reconnecting implements IConnectionState {
     public tickFast(): IConnectionState {
         const miscIPC = ipcs.coilMisc(this.connectionToReestablish.getCoil());
         if (this.failedAttempts >= Reconnecting.MAX_RETRIES) {
-            miscIPC.openToast('Reconnect', "Aborting attempts to reconnect", ToastSeverity.error, 'reconnect-fail');
+            miscIPC.openToast(
+                tr('Reconnect'), tr('Aborting attempts to reconnect'), ToastSeverity.error, 'reconnect-fail',
+            );
             return this.idleState;
         }
         ++this.ticksSinceLastFailure;
@@ -41,8 +44,11 @@ export class Reconnecting implements IConnectionState {
             ++this.failedAttempts;
             this.ticksSinceLastFailure = 0;
             miscIPC.openToast(
-                'Reconnect',
-                "Attempting to reconnect (attempt " + this.failedAttempts + " of " + Reconnecting.MAX_RETRIES + ")...",
+                tr('Reconnect'),
+                tr(
+                    'Attempting to reconnect (attempt {attempt} of {max})...',
+                    {attempt: this.failedAttempts, max: Reconnecting.MAX_RETRIES},
+                ),
                 ToastSeverity.info,
                 'reconnect-attempt-id',
             );

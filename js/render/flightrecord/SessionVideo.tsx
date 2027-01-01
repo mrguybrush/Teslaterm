@@ -1,5 +1,6 @@
 import React from "react";
 import {pathToFileURL} from "url";
+import {tr} from "../../common/i18n";
 import {SimpleSliderFixedTitle} from "../control/sliders/SimpleSlider";
 import {TTComponent} from "../TTComponent";
 
@@ -43,7 +44,7 @@ export class SessionVideo extends TTComponent<SessionVideoProps, SessionVideoSta
     public render(): React.ReactNode {
         if (this.state.failed) {
             return <div className={'tt-fr-video'}>
-                <p className={'tt-fr-video-error'}>The video for this session could not be loaded.</p>
+                <p className={'tt-fr-video-error'}>{tr('The video for this session could not be loaded.')}</p>
             </div>;
         }
         return <div className={'tt-fr-video'} style={{width: `${this.state.widthPx}px`}}>
@@ -58,7 +59,7 @@ export class SessionVideo extends TTComponent<SessionVideoProps, SessionVideoSta
                 playsInline={true}
             />
             <SimpleSliderFixedTitle
-                title={`Video size: ${this.state.widthPx} px`}
+                title={tr('Video size: {width} px', {width: this.state.widthPx})}
                 min={160}
                 max={960}
                 value={this.state.widthPx}

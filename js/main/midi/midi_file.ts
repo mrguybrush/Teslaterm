@@ -1,3 +1,4 @@
+import {tr} from "../../common/i18n";
 import {DroppedFile} from "../../common/IPCConstantsToMain";
 import {ChannelID, ToastSeverity} from "../../common/IPCConstantsToRenderer";
 import {MediaFileType} from "../../common/MediaTypes";
@@ -47,8 +48,8 @@ function warnAndCleanMultivalues<K, T>(map: Map<K, T[]>, message: (key: K, count
     }
     if (anyBad && isMulticoil()) {
         ipcs.misc.openGenericToast(
-            'MIDI error',
-            'Inconsistent MIDI data found, mixer may not work as expected',
+            tr('MIDI error'),
+            tr('Inconsistent MIDI data found, mixer may not work as expected'),
             ToastSeverity.warning,
             'inconsistent-midi',
         );

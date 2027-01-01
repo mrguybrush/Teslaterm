@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import {ArrayBufferTarget, Muxer} from "mp4-muxer";
 import {pathToFileURL} from "url";
+import {tr} from "../../common/i18n";
 import {isShownAsDial} from "../../common/TelemetryVisibility";
 import {formatReading, gaugeFraction, GaugeProps} from "../control/gauges/Gauge";
 import {scopeColors} from "../control/scope/ScopeColors";
@@ -123,7 +124,7 @@ function loadCameraVideo(path: string): Promise<HTMLVideoElement> {
         video.muted = true;
         video.preload = 'auto';
         video.onloadedmetadata = () => resolve(video);
-        video.onerror = () => reject(new Error(`Could not load session video: ${path}`));
+        video.onerror = () => reject(new Error(tr('Could not load session video: {path}', {path})));
         video.src = pathToFileURL(path).toString();
     });
 }
@@ -258,7 +259,7 @@ function drawCameraPanel(
         ctx.fillStyle = TEXT_MUTED;
         ctx.font = `${Math.round(14 * layout.fontScale)}px ${FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText('No camera footage yet', startX + layout.cameraPanelWidth / 2, layout.canvasHeight / 2);
+        ctx.fillText(tr('No camera footage yet'), startX + layout.cameraPanelWidth / 2, layout.canvasHeight / 2);
         ctx.textAlign = 'left';
     }
     ctx.restore();

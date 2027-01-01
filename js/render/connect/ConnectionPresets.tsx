@@ -1,6 +1,7 @@
 import {Button, Form} from "react-bootstrap";
 import {Collection, Trash} from "react-bootstrap-icons";
 import {CONNECTION_TYPE_DESCS, UD3ConnectionType} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {ConnectionPreset} from "../../common/IPCConstantsToRenderer";
 import {AdvancedOptions} from "../../common/Options";
@@ -26,24 +27,24 @@ interface PresetsState {
 
 export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
     public static makeTooltip(preset: ConnectionPreset) {
-        let description = `Type: ${CONNECTION_TYPE_DESCS.get(preset.options.connectionType)}`;
+        const lines = [`${tr('Type')}: ${tr(CONNECTION_TYPE_DESCS.get(preset.options.connectionType))}`];
         switch (preset.options.connectionType) {
             case UD3ConnectionType.serial_min:
             case UD3ConnectionType.serial_plain:
                 if (preset.options.options.serialPort) {
-                    description += `\nPort: ${preset.options.options.serialPort}`;
+                    lines.push(`${tr('Port')}: ${preset.options.options.serialPort}`);
                 } else {
-                    description += `\nVendor ID: ${preset.options.options.autoVendorID}`;
-                    description += `\nProduct ID: ${preset.options.options.autoProductID}`;
+                    lines.push(`${tr('Vendor ID')}: ${preset.options.options.autoVendorID}`);
+                    lines.push(`${tr('Product ID')}: ${preset.options.options.autoProductID}`);
                 }
-                description += `\nBaudrate: ${preset.options.options.baudrate}`;
+                lines.push(`${tr('Baudrate')}: ${preset.options.options.baudrate}`);
                 break;
             case UD3ConnectionType.udp_min:
-                description += `\nRemote IP: ${preset.options.options.remoteIP}`;
-                description += `\nRemote port: ${preset.options.options.udpMinPort}`;
+                lines.push(`${tr('Remote IP')}: ${preset.options.options.remoteIP}`);
+                lines.push(`${tr('Remote port')}: ${preset.options.options.udpMinPort}`);
                 break;
         }
-        return description;
+        return lines.join('\n');
     }
 
     constructor(props: PresetsProps) {
@@ -56,23 +57,22 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
 
     public render() {
         const {presets} = this.props;
-        return <section className={'fx-card fx-presets'} aria-label={'Saved coils'}>
+        return <section className={'fx-card fx-presets'} aria-label={tr('Saved coils')}>
             <header>
-                <h2>Saved coils</h2>
+                <h2>{tr('Saved coils')}</h2>
                 <Button
                     size={'sm'}
                     variant={'secondary'}
-                    title={'Connect to several saved coils at once'}
+                    title={tr('Connect to several saved coils at once')}
                     onClick={() => this.setState({inMulticonnect: true})}
                     disabled={presets.length === 0}
                 >
-                    <Collection/> Show mode
+                    <Collection/> {tr('Show mode')}
                 </Button>
             </header>
             {presets.length === 0 ?
                 <p className={'fx-muted'}>
-                    Save the connection on the left under a name to have it here with one click. Show mode
-                    connects several saved coils at once.
+                    {tr('Save the connection on the left under a name to have it here with one click. Show mode connects several saved coils at once.')}
                 </p> :
                 <ul>{presets.map((preset) => this.makePresetEntry(preset))}</ul>}
             {this.makeNewEntryField()}
@@ -107,15 +107,15 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
         return <li title={ConnectionPresets.makeTooltip(preset)} key={preset.name}>
             <div>
                 <b>{preset.name}</b>
-                <span className={'fx-muted'}>{CONNECTION_TYPE_DESCS.get(preset.options.connectionType)}</span>
+                <span className={'fx-muted'}>{tr(CONNECTION_TYPE_DESCS.get(preset.options.connectionType))}</span>
             </div>
-            <Button size={'sm'} disabled={connecting} onClick={connect}>Connect</Button>
-            <Button size={'sm'} variant={'secondary'} disabled={connecting} onClick={load}>Load</Button>
+            <Button size={'sm'} disabled={connecting} onClick={connect}>{tr('Connect')}</Button>
+            <Button size={'sm'} variant={'secondary'} disabled={connecting} onClick={load}>{tr('Load')}</Button>
             <button
                 type={'button'}
                 className={'fx-icon-btn small danger'}
-                title={`Delete ${preset.name}`}
-                aria-label={`Delete ${preset.name}`}
+                title={tr('Delete {name}', {name: preset.name})}
+                aria-label={tr('Delete {name}', {name: preset.name})}
                 disabled={connecting}
                 onClick={deletePreset}
             ><Trash/></button>
@@ -131,8 +131,8 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
             <Form.Control
                 value={this.state.newEntryName}
                 disabled={this.props.connecting}
-                aria-label={'Name for the current connection'}
-                placeholder={'Name for this connection'}
+                aria-label={tr('Name for the current connection')}
+                placeholder={tr('Name for this connection')}
                 onChange={(s) => this.setState({newEntryName: s.target.value})}
             />
             <Button
@@ -140,7 +140,7 @@ export class ConnectionPresets extends TTComponent<PresetsProps, PresetsState> {
                 disabled={this.props.connecting || !canAdd}
                 onClick={() => this.addNewPreset()}
                 type={'submit'}
-            >Save</Button>
+            >{tr('Save')}</Button>
         </Form>;
     }
 

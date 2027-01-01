@@ -1,3 +1,5 @@
+import {tr} from "./i18n";
+
 export interface MidiConfig {
     readonly runMidiServer: boolean;
     readonly port: number;
@@ -20,7 +22,7 @@ export const PHYSICAL_MIXER_TYPES = [PhysicalMixerType.none, PhysicalMixerType.b
 export function getMixerTypeName(type: PhysicalMixerType) {
     switch (type) {
         case PhysicalMixerType.none:
-            return 'None';
+            return tr('None|mixer');
         case PhysicalMixerType.behringer_x_touch:
             return 'Behringer X-Touch';
     }

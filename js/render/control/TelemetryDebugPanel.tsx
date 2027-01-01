@@ -1,6 +1,7 @@
 import React from "react";
 import {Button, Table} from "react-bootstrap";
 import {CoilID} from "../../common/constants";
+import {tr} from "../../common/i18n";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN} from "../../common/IPCConstantsToMain";
 import {
     getToRenderIPCPerCoil,
@@ -96,23 +97,23 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
         return <div className={"tt-telemetry-debug-panel"}>
             <div className={"tt-telemetry-debug-columns"}>
                 <div className={"tt-telemetry-debug-column"}>
-                    <h3>Gauge/Meter channels</h3>
+                    <h3>{tr('Gauge/Meter channels')}</h3>
                     {this.makeGaugeTable()}
                 </div>
                 <div className={"tt-telemetry-debug-column"}>
-                    <h3>Scope/chart channels</h3>
+                    <h3>{tr('Scope/chart channels')}</h3>
                     {this.makeScopeTable()}
                 </div>
                 <div className={"tt-telemetry-debug-column"}>
                     <h3>
-                        Config parameters (config_get){" "}
+                        {tr('Config parameters (config_get)')}{" "}
                         <Button
                             size={"sm"}
                             variant={"secondary"}
                             disabled={this.state.loadingConfig}
                             onClick={() => this.loadConfig()}
                         >
-                            {this.state.loadingConfig ? "Loading..." : "Load"}
+                            {this.state.loadingConfig ? tr('Loading...') : tr('Load')}
                         </Button>
                     </h3>
                     {this.makeConfigTable()}
@@ -128,18 +129,18 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
 
     private makeConfigTable() {
         if (!this.state.configParams) {
-            return <p>Not loaded yet. Click "Load" (may take a few seconds).</p>;
+            return <p>{tr('Not loaded yet. Click "Load" (may take a few seconds).')}</p>;
         }
         if (this.state.configParams.length === 0) {
-            return <p>No response received from the coil (timed out).</p>;
+            return <p>{tr('No response received from the coil (timed out).')}</p>;
         }
         return <Table size={"sm"}>
             <thead>
             <tr>
-                <th>Name</th>
-                <th>Current</th>
-                <th>Min</th>
-                <th>Max</th>
+                <th>{tr('Name')}</th>
+                <th>{tr('Current|value')}</th>
+                <th>{tr('Min')}</th>
+                <th>{tr('Max')}</th>
             </tr>
             </thead>
             <tbody>
@@ -158,17 +159,17 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
     private makeGaugeTable() {
         const rows = Object.values(this.state.gauges).sort((a, b) => a.config.meterId - b.config.meterId);
         if (rows.length === 0) {
-            return <p>No gauge channels received yet.</p>;
+            return <p>{tr('No gauge channels received yet.')}</p>;
         }
         return <Table size={"sm"}>
             <thead>
             <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Min</th>
-                <th>Max</th>
-                <th>Scale</th>
-                <th>Value</th>
+                <th>{tr('ID')}</th>
+                <th>{tr('Name')}</th>
+                <th>{tr('Min')}</th>
+                <th>{tr('Max')}</th>
+                <th>{tr('Scale|factor')}</th>
+                <th>{tr('Value')}</th>
             </tr>
             </thead>
             <tbody>
@@ -189,19 +190,19 @@ export class TelemetryDebugPanel extends TTComponent<TelemetryDebugPanelProps, T
     private makeScopeTable() {
         const rows = Object.values(this.state.scopeChannels).sort((a, b) => a.config.id - b.config.id);
         if (rows.length === 0) {
-            return <p>No scope channels received yet.</p>;
+            return <p>{tr('No scope channels received yet.')}</p>;
         }
         return <Table size={"sm"}>
             <thead>
             <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Unit</th>
-                <th>Min</th>
-                <th>Max</th>
-                <th>Div</th>
-                <th>Offset</th>
-                <th>Last value</th>
+                <th>{tr('ID')}</th>
+                <th>{tr('Name')}</th>
+                <th>{tr('Unit')}</th>
+                <th>{tr('Min')}</th>
+                <th>{tr('Max')}</th>
+                <th>{tr('Div')}</th>
+                <th>{tr('Offset')}</th>
+                <th>{tr('Last value')}</th>
             </tr>
             </thead>
             <tbody>

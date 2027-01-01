@@ -8,10 +8,13 @@ import {
     FRMeterConfigs,
     FRScopeConfigs,
 } from "../../../common/FlightRecorderTypes";
+import {TextKey} from "../../../common/i18n";
 import {ToastSeverity} from "../../../common/IPCConstantsToRenderer";
 
+// Translated by the receiver: this thread does not know the language
 export interface PassedToast {
-    text: string;
+    text: TextKey;
+    file: string;
     level?: ToastSeverity;
 }
 
@@ -103,15 +106,15 @@ if (!isMainThread) {
         'message',
         ([oldBuffer, newBuffer, filenameOverride]: [FlightRecordingBuffer, FlightRecordingBuffer, string?]) => {
             const file = filenameOverride || ('tt-flight-recording-' + Date.now().toString() + '.zip');
-            sendToastToMain({text: 'Exporting flight recording to ' + file});
+            sendToastToMain({file, text: 'Exporting flight recording to {file}'});
             doExport(file, oldBuffer, newBuffer)
                 .then(() => {
-                    sendToastToMain({text: 'Exported flight recording to ' + file});
+                    sendToastToMain({file, text: 'Exported flight recording to {file}'});
                     sendDoneToMain({filename: file, kind: 'export-done', success: true});
                 })
                 .catch((error) => {
                     console.error('While writing flight recording', error);
-                    sendToastToMain({level: ToastSeverity.error, text: 'Failed to write flight recording!'});
+                    sendToastToMain({file, level: ToastSeverity.error, text: 'Failed to write flight recording!'});
                     sendDoneToMain({filename: file, kind: 'export-done', success: false});
                 });
         },
