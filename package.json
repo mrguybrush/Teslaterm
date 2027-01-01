@@ -2,7 +2,7 @@
   "name": "teslaterm-flux",
   "productName": "TeslaTerm Flux",
   "description": "TeslaTerm with a completely redesigned interface",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "scripts": {
     "tsc": "tsc --build --incremental",
     "build-dev": "npm run tsc && webpack --mode=development",

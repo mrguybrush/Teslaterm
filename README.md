@@ -59,6 +59,14 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
   **Maximale Ontime** die Stärke pro Block, ohne `max_tr_pw` zu ändern. Mit **Aufnehmen** spielst du
   nach vier Schlägen Einzählen selbst etwas ein, es landet als Block am Abspielkopf. Der Regler
   **Leistung** links skaliert die Ontime der ganzen Spur. Die Shows liegen im Ordner `shows`.
+- **Gummiband** unter der Leistung wählt, welcher Wert als Linie in den Blöcken liegt. Ziehen an der Linie ändert den
+  Wert, ein Doppelklick setzt einen Punkt, Ziehen am Punkt lässt den Wert über die Zeit steigen und fallen. Ein
+  Doppelklick auf den Punkt oder Entf löscht ihn wieder.
+- Das Menü **⋯** neben der Show importiert und exportiert Shows als `.flux`-Datei. Innen ist das JSON, die benötigten
+  MIDI-Dateien sind mit drin. Dort gibt es auch die Beispielshow „Auld Lang Spark“. Ihre Ontimes gehen bis 100 µs:
+  Stell vor dem ersten Lauf auf der Spule die **Leistung** passend für deine Spule ein.
+- Das **Blitzsymbol** oben rechts öffnet die Visualisierung: eine Spule im eigenen Fenster, deren Blitze der Musik
+  folgen. Doppelklick oder F11 schaltet auf Vollbild, F9 löst auch dort KILL aus.
 - Der **MIDI-Eingang** wird beim Verbinden oder im Piano gewählt. Um die Geräte aufzulisten, belegt Flux ab dem Start
   alle MIDI-Anschlüsse des PCs. Externe Interrupter, die über denselben PC laufen, kann das stören.
 - **Rechts** sind die Rundanzeigen, die Marke am Rand zeigt den Höchstwert.
