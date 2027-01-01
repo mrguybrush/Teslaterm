@@ -20,13 +20,22 @@ interface SparkPiece {
     strength: number;
 }
 
-interface Streamer {
-    // Drawn only once, blurring it again for every frame would take too long
-    picture: HTMLCanvasElement;
-    // Of the picture per pixel of the page
-    resolution: number;
+// Drawn only once, blurring it again for every frame would take too long
+interface SparkPicture {
+    canvas: HTMLCanvasElement;
     left: number;
     top: number;
+    width: number;
+    height: number;
+}
+
+interface Streamer {
+    // The threads go out before the haze does. White ones would turn gray otherwise.
+    haze: SparkPicture;
+    threads: SparkPicture;
+    brightness: number;
+    // Where it hits the ground, if it does
+    impact?: Point;
     // Timestamps in ms
     born: number;
     dies: number;
@@ -48,12 +57,29 @@ const MAX_PIECES = 1200;
 const WANDERING = 1.15;
 // From this many sparks at the same time each gets fewer arms, they would only merge into a white spot
 const CROWDED = 6;
-// From the haze to the thread in its middle, sizes in pixels
-const SPARK_LAYERS = [
+interface SparkLayer {
+    // Sizes in pixels
+    blur: number;
+    color: string;
+    opacity: number;
+    width: number;
+}
+
+const HAZE_LAYERS: SparkLayer[] = [
     {blur: 7, color: '150, 50, 255', opacity: .5, width: 6},
     {blur: 1.8, color: '190, 80, 255', opacity: .75, width: 2.2},
-    {blur: .45, color: '250, 225, 255', opacity: .95, width: .9},
 ];
+const THREAD_LAYERS: SparkLayer[] = [{blur: .45, color: '250, 225, 255', opacity: .95, width: .9}];
+// Only the brightest ones light up their surroundings and are overexposed in the middle
+const FLASH_HAZE: SparkLayer = {blur: 15, color: '165, 70, 255', opacity: .5, width: 15};
+const FLASH_THREAD: SparkLayer = {blur: 1.1, color: '255, 235, 255', opacity: .8, width: 2.4};
+// Nothing in the haze is sharp, so it does not need many pixels
+const HAZE_RESOLUTION = .5;
+const FLASH_FROM = 1;
+// Every now and then a spark hits the ground instead of ending in the air
+const IMPACT_PAUSE_MS = [3000, 8000];
+const IMPACT_LIFE_MS = 340;
+const IMPACT_BRIGHTNESS = 1.9;
 // Pieces of about the same strength are drawn together
 const SPARK_LEVELS = 4;
 const TAU = Math.PI * 2;
@@ -71,9 +97,9 @@ const PRIMARY_HEIGHT = .032;
 // The secondary reaches into the toroid
 const COIL_TOP = .462;
 // The toroid is a stack of single tubes with space in between, widest in the middle
-const TOROID_R = .19;
+const TOROID_R = .202;
 const TOROID_HEIGHT = .466;
-const TOROID_TUBE = .0092;
+const TOROID_TUBE = .0116;
 const RING_PITCH = .0198;
 // From the bottom to the top, as shares of TOROID_R
 const RING_RADII = [.68, .85, .96, 1, .957, .85, .69];
@@ -322,7 +348,7 @@ function drawCoil(ctx: CanvasRenderingContext2D, g: Geometry) {
 function breakout(g: Geometry): [Point, Point] {
     const {height, radius} = RINGS[RINGS.length - 1];
     const foot = place(g, radius, .28 * Math.PI, height);
-    return [foot, {x: foot.x + g.unit * .074, y: foot.y - g.unit * .05}];
+    return [foot, {x: foot.x + g.unit * .104, y: foot.y - g.unit * .066}];
 }
 
 /** One arm with its twigs: crooked in detail, but always pulled back to its general direction. */
@@ -354,29 +380,74 @@ function growArm(
     }
 }
 
-/** A spark as on a photo: fine white threads in a violet haze, thinning out towards the tips. */
-function paintStreamer(pieces: SparkPiece[], scale: number): Pick<Streamer, 'picture' | 'resolution' | 'left' | 'top'> {
+/** A spark that found its way: out to the side, then down to the target, with a few twigs that did not. */
+function growImpact(start: Point, target: Point, unit: number, scale: number): SparkPiece[] {
+    // How far each point is beside the curve. The middle between two known ones is moved by less and less.
+    const aside = new Array<number>(129).fill(0);
+    let amplitude = .13 * unit;
+    for (let gap = 64; gap >= 1; gap /= 2) {
+        for (let i = gap; i < 128; i += 2 * gap) {
+            aside[i] = (aside[i - gap] + aside[i + gap]) / 2 + (Math.random() - .5) * amplitude;
+        }
+        amplitude *= .6;
+    }
+    const corner = {
+        x: start.x + (target.x - start.x) * (.9 + Math.random() * .35),
+        y: start.y - unit * (.02 + Math.random() * .1),
+    };
+    const points = aside.map((offset, i) => {
+        const t = i / 128;
+        const along = (from: number, over: number, to: number) =>
+            (1 - t) ** 2 * from + 2 * t * (1 - t) * over + t * t * to;
+        const dx = (1 - t) * (corner.x - start.x) + t * (target.x - corner.x);
+        const dy = (1 - t) * (corner.y - start.y) + t * (target.y - corner.y);
+        const length = Math.hypot(dx, dy) || 1;
+        return {
+            x: along(start.x, corner.x, target.x) - dy / length * offset,
+            y: along(start.y, corner.y, target.y) + dx / length * offset,
+        };
+    });
+    const pieces = points.slice(1).map((to, i) => ({from: points[i], strength: .99, to}));
+    for (let i = 0; i < 9; ++i) {
+        const at = 6 + Math.floor(Math.random() * 105);
+        const general = Math.atan2(points[at + 6].y - points[at].y, points[at + 6].x - points[at].x);
+        const side = Math.random() < .5 ? -1 : 1;
+        growArm(
+            points[at], general + side * (.4 + Math.random() * .6), unit * (.04 + Math.random() * .14), .55, scale,
+            pieces, 1,
+        );
+    }
+    // Creeping over the ground
+    for (const angle of [.1, .5, Math.PI - .4, Math.PI - .05]) {
+        growArm(target, angle, unit * (.02 + Math.random() * .05), .6, scale, pieces, 2);
+    }
+    return pieces;
+}
+
+function paintLayers(
+    pieces: SparkPiece[], layers: SparkLayer[], scale: number, resolution: number, brightness: number,
+): SparkPicture {
     const xs = pieces.map(({to}) => to.x).concat(pieces[0].from.x);
     const ys = pieces.map(({to}) => to.y).concat(pieces[0].from.y);
-    const margin = 26 * scale;
+    const margin = Math.max(...layers.map(({blur, width: lineWidth}) => 2.6 * blur + lineWidth)) * scale + 2;
     const left = Math.floor(Math.min(...xs) - margin);
     const top = Math.floor(Math.min(...ys) - margin);
-    // Large ones are blurred enough to get by with less
-    const pixels = (window.devicePixelRatio || 1) / Math.max(1, scale * .8);
-    const picture = document.createElement('canvas');
-    picture.width = Math.ceil((Math.max(...xs) + margin - left) * pixels);
-    picture.height = Math.ceil((Math.max(...ys) + margin - top) * pixels);
-    const ctx = picture.getContext('2d');
-    ctx.scale(pixels, pixels);
+    const width = Math.ceil(Math.max(...xs) + margin) - left;
+    const height = Math.ceil(Math.max(...ys) + margin) - top;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width * resolution);
+    canvas.height = Math.ceil(height * resolution);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(canvas.width / width, canvas.height / height);
     ctx.translate(-left, -top);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
-    for (const {blur, color, opacity, width} of SPARK_LAYERS) {
-        ctx.filter = `blur(${blur * scale * pixels}px)`;
+    for (const {blur, color, opacity, width: lineWidth} of layers) {
+        ctx.filter = `blur(${blur * scale * resolution}px)`;
         for (let level = 0; level < SPARK_LEVELS; ++level) {
             const strength = (level + .5) / SPARK_LEVELS;
-            ctx.lineWidth = width * scale * (.35 + .65 * strength);
-            ctx.strokeStyle = `rgba(${color}, ${opacity * (.3 + .7 * strength)})`;
+            ctx.lineWidth = lineWidth * scale * (.35 + .65 * strength);
+            ctx.strokeStyle = `rgba(${color}, ${Math.min(1, opacity * brightness * (.3 + .7 * strength))})`;
             ctx.beginPath();
             for (const piece of pieces) {
                 if (Math.min(SPARK_LEVELS - 1, Math.floor(piece.strength * SPARK_LEVELS)) === level) {
@@ -387,7 +458,30 @@ function paintStreamer(pieces: SparkPiece[], scale: number): Pick<Streamer, 'pic
             ctx.stroke();
         }
     }
-    return {left, picture, resolution: pixels, top};
+    return {canvas, height, left, top, width};
+}
+
+/** A spark as on a photo: fine white threads in a violet haze, thinning out towards the tips. */
+function paintStreamer(
+    pieces: SparkPiece[], scale: number, brightness: number,
+): Pick<Streamer, 'haze' | 'threads'> {
+    const flash = brightness > FLASH_FROM;
+    // Large ones are blurred enough to get by with less
+    const resolution = (window.devicePixelRatio || 1) / Math.max(1, scale * .8);
+    const haze = flash ? [...HAZE_LAYERS, FLASH_HAZE] : HAZE_LAYERS;
+    const threads = flash ? [...THREAD_LAYERS, FLASH_THREAD] : THREAD_LAYERS;
+    return {
+        haze: paintLayers(pieces, haze, scale, resolution * HAZE_RESOLUTION, brightness),
+        threads: paintLayers(pieces, threads, scale, resolution, brightness),
+    };
+}
+
+/** From 1 at its beginning to 0 at the end. */
+function fade({born, dies, impact}: Streamer, now: number) {
+    const age = (now - born) / (dies - born);
+    // The current to the ground comes in several surges
+    const surge = impact ? .84 + .16 * Math.cos(age * 3 * TAU) : 1;
+    return Math.max(0, 1 - age * age) * surge;
 }
 
 /** The running coil on the connect screen. Purely decorative. */
@@ -400,6 +494,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
     private coil: HTMLCanvasElement;
     private geometry: Geometry;
     private streamers: Streamer[] = [];
+    private nextImpact?: number;
 
     public componentDidMount() {
         this.observer = new ResizeObserver(() => this.resize());
@@ -446,8 +541,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         // One settled discharge to start with; with reduced motion it is also the only one
         this.streamers = [];
         if (!this.props.music) {
-            this.strike(performance.now(), 900);
-            this.strike(performance.now(), 900);
+            this.strike(performance.now(), 900, undefined, undefined, .7);
         }
         this.draw(performance.now());
     }
@@ -457,33 +551,69 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         return Math.max(1, this.geometry.unit / 620);
     }
 
-    // The length is a share of the coil's size, the direction goes from 0 (right) to 1 (upper left)
+    // The length is a share of the coil's size, the direction goes from 0 (right) to 1 (steeply up). No two sparks are
+    // alike: most are rather short and dim, and now and then there is a long one of glaring brightness.
     private strike(
-        now: number, lifeMs: number, length: number = .1 + Math.random() * .16, direction: number = Math.random(),
+        now: number, lifeMs: number, length: number = .24, direction: number = Math.random(),
+        energy: number = Math.pow(Math.random(), 1.8),
     ) {
+        const {unit} = this.geometry;
         const pieces: SparkPiece[] = [];
         // Only ever from the tip of the breakout wire, which is what it is there for
         const [, tip] = breakout(this.geometry);
-        const angle = -Math.PI * (.05 + direction * .6);
-        const arms = this.streamers.length < CROWDED ? 2 + Math.floor(Math.random() * 3) : 1;
+        // In the direction of the wire, more to the side than up
+        const angle = -Math.PI * (direction * .32 - .04);
+        const arms = this.streamers.length < CROWDED ?
+            1 + Math.round(energy * 2 + Math.random() * 1.4) : 1 + Math.round(energy);
         for (let i = 0; i < arms; ++i) {
-            const spread = ((i + Math.random()) / arms - .5) * 1.5;
+            const spread = ((i + Math.random()) / arms - .5) * (arms > 1 ? 1.2 : .5);
             const share = (i === 0 ? 1 : .45 + Math.random() * .5);
-            // There is less room above the coil than beside it
-            const room = 1 - .28 * Math.max(0, -Math.sin(angle + spread));
-            const reach = this.geometry.unit * length * share * WANDERING * room;
+            // The longest ones may leave the picture
+            const reach = unit * length * share * (.4 + 1.1 * energy) * WANDERING;
             growArm(tip, angle + spread, reach, share, this.lineScale, pieces);
         }
-        this.streamers.push({...paintStreamer(pieces, this.lineScale), born: now, dies: now + lifeMs});
+        const brightness = (.28 + 1.3 * energy) * (.85 + Math.random() * .3);
+        this.streamers.push({
+            ...paintStreamer(pieces, this.lineScale, brightness),
+            born: now,
+            brightness,
+            dies: now + lifeMs * (.75 + .7 * energy),
+        });
+    }
+
+    private hitGround(now: number) {
+        const {cx, unit} = this.geometry;
+        const [, tip] = breakout(this.geometry);
+        // Beside the coil and a little in front of it
+        const target = place(this.geometry, .36 + Math.random() * .24, Math.random() * .2 * Math.PI, 0);
+        target.x = Math.min(Math.max(target.x, cx + unit * .31), this.canvasRef.current.offsetWidth - 12);
+        target.y = Math.min(target.y, this.canvasRef.current.offsetHeight - 22);
+        const pieces = growImpact(tip, target, unit, this.lineScale);
+        this.streamers.push({
+            ...paintStreamer(pieces, this.lineScale * 1.3, IMPACT_BRIGHTNESS),
+            born: now,
+            brightness: IMPACT_BRIGHTNESS,
+            dies: now + IMPACT_LIFE_MS,
+            impact: target,
+        });
     }
 
     private advance(now: number) {
         this.streamers = this.streamers.filter((streamer) => streamer.dies > now);
         if (this.props.music) {
-            for (const {lifeMs, pitch, strength} of this.props.music.getStrikes(now)) {
+            const strikes = this.props.music.getStrikes(now);
+            for (const {lifeMs, pitch, strength} of strikes) {
                 // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
-                const length = (.07 + .29 * strength) * (1.1 - .35 * pitch) * (.85 + Math.random() * .3);
+                const length = (.09 + .36 * strength) * (1.1 - .35 * pitch);
                 this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);
+            }
+            // Together with another spark, so it always fits the rhythm
+            if (strikes.length > 0 && (this.nextImpact === undefined || now >= this.nextImpact)) {
+                if (this.nextImpact !== undefined) {
+                    this.hitGround(now);
+                }
+                const [shortest, longest] = IMPACT_PAUSE_MS;
+                this.nextImpact = now + shortest + Math.random() * (longest - shortest);
             }
             this.streamers = this.streamers.slice(-MAX_STREAMERS);
         } else if (now >= this.nextStrike) {
@@ -492,6 +622,26 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
             const pause = this.props.excited ? .02 : .06;
             this.nextStrike = now + (Math.random() < pause ? 500 + Math.random() * 700 : 40 + Math.random() * 90);
         }
+    }
+
+    /** The light on the ground, which is not visible otherwise. */
+    private drawImpactLight(ctx: CanvasRenderingContext2D, streamer: Streamer, now: number) {
+        if (!streamer.impact) {
+            return;
+        }
+        const radius = this.geometry.unit * .34;
+        const light = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+        light.addColorStop(0, 'rgba(255, 235, 255, .95)');
+        light.addColorStop(.07, 'rgba(225, 150, 255, .7)');
+        light.addColorStop(.3, 'rgba(160, 70, 250, .45)');
+        light.addColorStop(1, 'rgba(150, 60, 240, 0)');
+        ctx.save();
+        ctx.globalAlpha = fade(streamer, now);
+        ctx.translate(streamer.impact.x, streamer.impact.y);
+        ctx.scale(1, flatness(0));
+        ctx.fillStyle = light;
+        ctx.fillRect(-radius, -radius, 2 * radius, 2 * radius);
+        ctx.restore();
     }
 
     private draw(now: number) {
@@ -503,19 +653,36 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         const height = canvas.offsetHeight;
         ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, width, height);
-        if (this.streamers.length > 0) {
+        // The brightest spark lights up the surroundings
+        const light = Math.max(0, ...this.streamers.map((streamer) => streamer.brightness * fade(streamer, now)));
+        if (light > 0) {
             const glow = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, unit * .5);
-            glow.addColorStop(0, 'rgba(150, 70, 240, .22)');
+            glow.addColorStop(0, `rgba(150, 70, 240, ${Math.min(.5, .24 * light)})`);
             glow.addColorStop(1, 'rgba(150, 70, 240, 0)');
             ctx.fillStyle = glow;
             ctx.fillRect(0, 0, width, height);
         }
+        this.streamers.forEach((streamer) => this.drawImpactLight(ctx, streamer, now));
         ctx.drawImage(this.coil, 0, 0, width, height);
         ctx.globalCompositeOperation = 'lighter';
-        for (const {born, dies, left, picture, resolution, top} of this.streamers) {
-            const age = (now - born) / (dies - born);
-            ctx.globalAlpha = Math.max(0, 1 - age * age);
-            ctx.drawImage(picture, left, top, picture.width / resolution, picture.height / resolution);
+        if (light > 0) {
+            // Its reflection on the metal
+            const shine = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, unit * .42);
+            shine.addColorStop(0, `rgba(190, 120, 255, ${Math.min(.42, .2 * light)})`);
+            shine.addColorStop(1, 'rgba(190, 120, 255, 0)');
+            ctx.fillStyle = shine;
+            ctx.globalCompositeOperation = 'source-atop';
+            ctx.fillRect(0, 0, width, height);
+            ctx.globalCompositeOperation = 'lighter';
+        }
+        for (const streamer of this.streamers) {
+            const visible = fade(streamer, now);
+            for (const [{canvas: picture, height: h, left, top, width: w}, alpha] of [
+                [streamer.haze, visible], [streamer.threads, visible ** (streamer.impact ? 1.6 : 3)],
+            ] as Array<[SparkPicture, number]>) {
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(picture, left, top, w, h);
+            }
         }
         ctx.globalAlpha = 1;
     }

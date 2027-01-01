@@ -71,7 +71,7 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
   MIDI-Dateien sind mit drin. Dort gibt es auch die Beispielshow „Auld Lang Spark“. Ihre Ontimes gehen bis 100 µs:
   Stell vor dem ersten Lauf auf der Spule die **Leistung** passend für deine Spule ein.
 - Das **Blitzsymbol** oben rechts öffnet die Visualisierung: eine Spule im eigenen Fenster, deren Blitze der Musik
-  folgen. Doppelklick oder F11 schaltet auf Vollbild, F9 löst auch dort KILL aus.
+  folgen. Ab und zu schlägt einer in den Boden ein. Doppelklick oder F11 schaltet auf Vollbild, F9 löst auch dort KILL aus.
   Die Nadel oben rechts im Fenster hält es immer im Vordergrund.
 - Der **MIDI-Eingang** wird beim Verbinden oder im Piano gewählt. Um die Geräte aufzulisten, belegt Flux ab dem Start
   alle MIDI-Anschlüsse des PCs. Externe Interrupter, die über denselben PC laufen, kann das stören.
