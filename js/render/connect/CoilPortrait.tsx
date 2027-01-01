@@ -13,8 +13,20 @@ interface Point {
     y: number;
 }
 
+// A short piece of a spark. The strength goes from 1 where it starts to 0 at the tips.
+interface SparkPiece {
+    from: Point;
+    to: Point;
+    strength: number;
+}
+
 interface Streamer {
-    paths: Point[][];
+    // Drawn only once, blurring it again for every frame would take too long
+    picture: HTMLCanvasElement;
+    // Of the picture per pixel of the page
+    resolution: number;
+    left: number;
+    top: number;
     // Timestamps in ms
     born: number;
     dies: number;
@@ -29,8 +41,21 @@ interface Geometry {
 
 const FRAME_MS = 1000 / 24;
 // Music needs to be followed more closely than a decoration
-const MUSIC_FRAME_MS = 1000 / 50;
+const MUSIC_FRAME_MS = 1000 / 60;
 const MAX_STREAMERS = 30;
+const MAX_PIECES = 1200;
+// Being crooked, an arm reaches less far than it is long
+const WANDERING = 1.15;
+// From this many sparks at the same time each gets fewer arms, they would only merge into a white spot
+const CROWDED = 6;
+// From the haze to the thread in its middle, sizes in pixels
+const SPARK_LAYERS = [
+    {blur: 7, color: '150, 50, 255', opacity: .5, width: 6},
+    {blur: 1.8, color: '190, 80, 255', opacity: .75, width: 2.2},
+    {blur: .45, color: '250, 225, 255', opacity: .95, width: .9},
+];
+// Pieces of about the same strength are drawn together
+const SPARK_LEVELS = 4;
 const TAU = Math.PI * 2;
 
 // All sizes are shares of `unit`; heights are measured up from the base plate.
@@ -67,7 +92,10 @@ function measure(width: number, height: number): Geometry {
 
 function measureForMusic(width: number, height: number): Geometry {
     const unit = Math.min(height * .95, width * 1.2);
-    return {cx: width / 2, floor: height * .5 + unit * .41, unit};
+    // All sparks leave to the right, so the coil stands to the left and the tip of the wire in the middle. In a narrow
+    // window the plate has to stay visible.
+    const shift = Math.max(0, Math.min(unit * .17, width / 2 - unit * (PLATE_R + .02)));
+    return {cx: width / 2 - shift, floor: height * .5 + unit * .41, unit};
 }
 
 /** How round a horizontal circle looks. The camera is slightly above the coil, so this shrinks with height. */
@@ -297,45 +325,69 @@ function breakout(g: Geometry): [Point, Point] {
     return [foot, {x: foot.x + g.unit * .074, y: foot.y - g.unit * .05}];
 }
 
-function growStreamer(start: Point, angle: number, length: number, scale: number, paths: Point[][], depth = 0) {
-    const path = [start];
-    let {x, y} = start;
+/** One arm with its twigs: crooked in detail, but always pulled back to its general direction. */
+function growArm(
+    start: Point, angle: number, length: number, strength: number, scale: number, pieces: SparkPiece[], depth = 0,
+) {
+    let from = start;
     let heading = angle;
-    const step = (5 + Math.random() * 3) * scale;
-    for (let travelled = 0; travelled < length; travelled += step) {
-        heading += (Math.random() - .5) * 1.15;
-        // Pulled back towards its general direction, so it wanders without curling up
-        heading += (angle - heading) * .24;
-        x += Math.cos(heading) * step;
-        y += Math.sin(heading) * step;
-        path.push({x, y});
-        if (depth < 3 && Math.random() < .07) {
+    let general = angle;
+    let untilBranch = length * (depth === 0 ? .12 : .2) * Math.random();
+    for (let travelled = 0; travelled < length && pieces.length < MAX_PIECES;) {
+        const step = (2 + Math.random() * 4) * scale;
+        general += (Math.random() - .5) * .16;
+        heading = general + (heading - general) * .45 + (Math.random() - .5) * 1.35;
+        const to = {x: from.x + Math.cos(heading) * step, y: from.y + Math.sin(heading) * step};
+        const left = 1 - travelled / length;
+        pieces.push({from, strength: strength * (.25 + .75 * left), to});
+        from = to;
+        travelled += step;
+        untilBranch -= step;
+        if (untilBranch <= 0 && depth < 3) {
             const side = Math.random() < .5 ? -1 : 1;
-            growStreamer(
-                {x, y}, heading + side * (.35 + Math.random() * .6), (length - travelled) * .6, scale, paths,
-                depth + 1,
+            growArm(
+                from, general + side * (.35 + Math.random() * .75), length * left * (.25 + Math.random() * .45),
+                strength * (.3 + .45 * left), scale, pieces, depth + 1,
             );
+            untilBranch = length * (.05 + Math.random() * .15) + (4 + Math.random() * 8) * scale;
         }
     }
-    paths.push(path);
 }
 
-function drawStreamer(ctx: CanvasRenderingContext2D, streamer: Streamer, scale: number, alpha: number) {
-    // Wide and faint to narrow and bright. Cheaper than a blur, and looks the same on a dark ground.
-    for (const [width, color, strength] of [
-        [11, '146, 124, 255', .07], [4.5, '168, 150, 255', .2], [1.4, '240, 236, 255', .95],
-    ] as Array<[number, string, number]>) {
-        ctx.lineWidth = width * scale;
-        ctx.strokeStyle = `rgba(${color}, ${strength * alpha})`;
-        ctx.beginPath();
-        for (const path of streamer.paths) {
-            ctx.moveTo(path[0].x, path[0].y);
-            for (const point of path) {
-                ctx.lineTo(point.x, point.y);
+/** A spark as on a photo: fine white threads in a violet haze, thinning out towards the tips. */
+function paintStreamer(pieces: SparkPiece[], scale: number): Pick<Streamer, 'picture' | 'resolution' | 'left' | 'top'> {
+    const xs = pieces.map(({to}) => to.x).concat(pieces[0].from.x);
+    const ys = pieces.map(({to}) => to.y).concat(pieces[0].from.y);
+    const margin = 26 * scale;
+    const left = Math.floor(Math.min(...xs) - margin);
+    const top = Math.floor(Math.min(...ys) - margin);
+    // Large ones are blurred enough to get by with less
+    const pixels = (window.devicePixelRatio || 1) / Math.max(1, scale * .8);
+    const picture = document.createElement('canvas');
+    picture.width = Math.ceil((Math.max(...xs) + margin - left) * pixels);
+    picture.height = Math.ceil((Math.max(...ys) + margin - top) * pixels);
+    const ctx = picture.getContext('2d');
+    ctx.scale(pixels, pixels);
+    ctx.translate(-left, -top);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const {blur, color, opacity, width} of SPARK_LAYERS) {
+        ctx.filter = `blur(${blur * scale * pixels}px)`;
+        for (let level = 0; level < SPARK_LEVELS; ++level) {
+            const strength = (level + .5) / SPARK_LEVELS;
+            ctx.lineWidth = width * scale * (.35 + .65 * strength);
+            ctx.strokeStyle = `rgba(${color}, ${opacity * (.3 + .7 * strength)})`;
+            ctx.beginPath();
+            for (const piece of pieces) {
+                if (Math.min(SPARK_LEVELS - 1, Math.floor(piece.strength * SPARK_LEVELS)) === level) {
+                    ctx.moveTo(piece.from.x, piece.from.y);
+                    ctx.lineTo(piece.to.x, piece.to.y);
+                }
             }
+            ctx.stroke();
         }
-        ctx.stroke();
     }
+    return {left, picture, resolution: pixels, top};
 }
 
 /** The running coil on the connect screen. Purely decorative. */
@@ -409,12 +461,20 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
     private strike(
         now: number, lifeMs: number, length: number = .1 + Math.random() * .16, direction: number = Math.random(),
     ) {
-        const paths: Point[][] = [];
+        const pieces: SparkPiece[] = [];
         // Only ever from the tip of the breakout wire, which is what it is there for
         const [, tip] = breakout(this.geometry);
         const angle = -Math.PI * (.05 + direction * .6);
-        growStreamer(tip, angle, this.geometry.unit * length, this.lineScale, paths);
-        this.streamers.push({born: now, dies: now + lifeMs, paths});
+        const arms = this.streamers.length < CROWDED ? 2 + Math.floor(Math.random() * 3) : 1;
+        for (let i = 0; i < arms; ++i) {
+            const spread = ((i + Math.random()) / arms - .5) * 1.5;
+            const share = (i === 0 ? 1 : .45 + Math.random() * .5);
+            // There is less room above the coil than beside it
+            const room = 1 - .28 * Math.max(0, -Math.sin(angle + spread));
+            const reach = this.geometry.unit * length * share * WANDERING * room;
+            growArm(tip, angle + spread, reach, share, this.lineScale, pieces);
+        }
+        this.streamers.push({...paintStreamer(pieces, this.lineScale), born: now, dies: now + lifeMs});
     }
 
     private advance(now: number) {
@@ -437,25 +497,26 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
     private draw(now: number) {
         const canvas = this.canvasRef.current;
         const ctx = canvas.getContext('2d');
-        const {cx, unit} = this.geometry;
-        const toroidY = place(this.geometry, 0, 0, TOROID_HEIGHT).y;
+        const {unit} = this.geometry;
+        const [, tip] = breakout(this.geometry);
         const width = canvas.offsetWidth;
         const height = canvas.offsetHeight;
         ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, width, height);
         if (this.streamers.length > 0) {
-            const glow = ctx.createRadialGradient(cx, toroidY, 0, cx, toroidY, unit * .5);
-            glow.addColorStop(0, 'rgba(142, 124, 240, .2)');
-            glow.addColorStop(1, 'rgba(142, 124, 240, 0)');
+            const glow = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, unit * .5);
+            glow.addColorStop(0, 'rgba(150, 70, 240, .22)');
+            glow.addColorStop(1, 'rgba(150, 70, 240, 0)');
             ctx.fillStyle = glow;
             ctx.fillRect(0, 0, width, height);
         }
         ctx.drawImage(this.coil, 0, 0, width, height);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.lineJoin = 'round';
-        for (const streamer of this.streamers) {
-            const age = (now - streamer.born) / (streamer.dies - streamer.born);
-            drawStreamer(ctx, streamer, this.lineScale, Math.max(0, 1 - age * age));
+        for (const {born, dies, left, picture, resolution, top} of this.streamers) {
+            const age = (now - born) / (dies - born);
+            ctx.globalAlpha = Math.max(0, 1 - age * age);
+            ctx.drawImage(picture, left, top, picture.width / resolution, picture.height / resolution);
         }
+        ctx.globalAlpha = 1;
     }
 }
