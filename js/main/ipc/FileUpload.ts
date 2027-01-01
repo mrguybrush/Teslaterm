@@ -6,6 +6,7 @@ import {getMixer, isMulticoil} from "../connection/connection";
 import {FirmwareFiletype} from "../connection/state/Bootloading";
 import {isMediaFile} from "../media/media_player";
 import * as media_player from "../media/media_player";
+import {SHOW_FILE_EXTENSION} from "../media/ShowFile";
 import {loadVMS} from "./block";
 import {ipcs, MainIPC} from "./IPCProvider";
 
@@ -28,6 +29,8 @@ export class FileUploadIPC {
                 tr('Use Coil setup > Firmware update to update firmware instead of dragging it in.'),
                 ToastSeverity.warning,
             );
+        } else if (extension.toLowerCase() === SHOW_FILE_EXTENSION) {
+            ipcs.show.importText(Buffer.from(file.bytes).toString("utf-8"));
         } else if (extension === "mcf") {
             loadVMS(file);
         } else {

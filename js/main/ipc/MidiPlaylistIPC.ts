@@ -114,6 +114,10 @@ export class MidiPlaylistIPC {
         this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.playerState, getMidiPlayerState());
     }
 
+    public sendLibrary() {
+        this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.library, listLibrary());
+    }
+
     private async importFiles() {
         const result = await dialog.showOpenDialog(mainWindow, {
             filters: [{extensions: ["mid", "midi"], name: tr('MIDI files')}],
@@ -125,10 +129,6 @@ export class MidiPlaylistIPC {
             }
         }
         this.sendLibrary();
-    }
-
-    private sendLibrary() {
-        this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.library, listLibrary());
     }
 
     private sendPlaylist() {
