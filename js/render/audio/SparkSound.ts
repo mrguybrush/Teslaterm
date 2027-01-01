@@ -1,14 +1,16 @@
 // The crack of the air, which is over long before the spark is
 const CRACK_SECONDS = .00035;
-const CRACK_LEVEL = .5;
+const CRACK_LEVEL = .7;
 // Ringing of the spark itself, this is what makes it sound like metal
-const RING_HZ = 3400;
-const RING_SECONDS = .00045;
-const RING_LEVEL = .45;
+const RING_HZ = 2300;
+const RING_SECONDS = .0006;
+const RING_LEVEL = .65;
 // The air is pushed away at once and then flows back
-const RETURN_LEVEL = .35;
+const RETURN_LEVEL = .25;
 // No spark is like the one before
 const VARIATION = .3;
+// After a strong spark there is less energy left for the next one. That growls an octave below the tone.
+const EVERY_SECOND = .3;
 const LOOP_SECONDS = 1.3;
 
 /**
@@ -27,6 +29,7 @@ export class SparkSound {
     private ring = 0;
     private ringPhase = 0;
     private lastNoise = 0;
+    private weak = false;
 
     constructor(rate: number) {
         this.rate = rate;
@@ -35,8 +38,9 @@ export class SparkSound {
 
     /** The next sample is the beginning of a spark. Frequency: how many of them there are per second. */
     public strike(frequency: number) {
-        const strength = 1 + VARIATION * (Math.random() - .5);
-        const bodySeconds = Math.min(.0009, .2 / frequency);
+        const strength = (1 + VARIATION * (Math.random() - .5)) * (this.weak ? 1 - EVERY_SECOND : 1);
+        this.weak = !this.weak;
+        const bodySeconds = Math.min(.0012, .26 / frequency);
         // At high tones the cracks would merge into a hiss
         const clarity = Math.min(1, 350 / frequency);
         this.crackFade = Math.exp(-1 / (CRACK_SECONDS * Math.sqrt(clarity) * this.rate));
@@ -67,15 +71,18 @@ export class SparkSound {
 /** A tone is nothing but sparks in quick succession. The result can be repeated without a gap. */
 export function makeSparkTone(context: BaseAudioContext, frequency: number): AudioBuffer {
     const rate = context.sampleRate;
-    const sparks = Math.max(1, Math.round(LOOP_SECONDS * frequency));
+    // An even number, as every second one is weaker
+    const sparks = 2 * Math.max(1, Math.round(LOOP_SECONDS * frequency / 2));
     const length = Math.round(sparks * rate / frequency);
     const buffer = context.createBuffer(1, length, rate);
     const samples = buffer.getChannelData(0);
     const sound = new SparkSound(rate);
     // Starts with the end of the last spark still sounding, as it will be when repeated
-    sound.strike(frequency);
-    for (let i = Math.round(rate / frequency); i > 0; --i) {
-        sound.next();
+    for (let warmUp = 0; warmUp < 2; ++warmUp) {
+        sound.strike(frequency);
+        for (let i = Math.round(rate / frequency); i > 0; --i) {
+            sound.next();
+        }
     }
     let spark = 0;
     for (let i = 0; i < length; ++i) {

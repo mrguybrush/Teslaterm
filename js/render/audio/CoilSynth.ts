@@ -7,7 +7,7 @@ import {makeSparkTone} from "./SparkSound";
 // A singing Tesla coil makes one spark per cycle of the tone. Rows of calculated sparks come much closer to that than
 // any oscillator or sampled instrument. Shared between the MIDI playlist's local preview, the shows and the piano.
 const NOTE_LEVEL = .5;
-const DRIVE = 2.2;
+const DRIVE = 4;
 const MASTER_LEVEL = .16;
 
 interface ActiveNote {
@@ -155,17 +155,22 @@ export class CoilSynth {
         // Small speakers can not do anything with what is below, it would only use up their range
         const lowCut = this.audioContext.createBiquadFilter();
         lowCut.type = 'highpass';
-        lowCut.frequency.value = 70;
+        lowCut.frequency.value = 40;
+        const depth = this.audioContext.createBiquadFilter();
+        depth.type = 'lowshelf';
+        depth.frequency.value = 220;
+        depth.gain.value = 4;
         // Where the ear finds sounds hard
         const bite = this.audioContext.createBiquadFilter();
         bite.type = 'peaking';
-        bite.frequency.value = 3000;
+        bite.frequency.value = 2200;
         bite.Q.value = .8;
-        bite.gain.value = 4;
+        bite.gain.value = 6;
         const master = this.audioContext.createGain();
         master.gain.value = MASTER_LEVEL;
         shaper.connect(lowCut);
-        lowCut.connect(bite);
+        lowCut.connect(depth);
+        depth.connect(bite);
         bite.connect(master);
         master.connect(this.audioContext.destination);
         this.noteBus = shaper;
