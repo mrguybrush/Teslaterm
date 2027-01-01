@@ -1,4 +1,5 @@
 import {CoilID} from "../../common/constants";
+import {pianoSettings} from "./PianoSettings";
 
 // Lets the piano panel take over the notes of an external MIDI keyboard, so that they behave exactly
 // like computer keyboard input (sound on this PC, transpose, arpeggio, ...).
@@ -7,7 +8,7 @@ export interface PianoMidiHandler {
     /** Nothing at all may reach the coil while this is off */
     isOutputToCoil: () => boolean;
     /** Returns false if the note should be sent directly to the coil instead. */
-    onNote: (note: number, on: boolean) => boolean;
+    onNote: (note: number, on: boolean, velocity?: number) => boolean;
 }
 
 const handlers = new Map<CoilID, PianoMidiHandler>();
@@ -50,6 +51,9 @@ export class PianoMidiRouter {
             return;
         }
         const on = command === 0x9 && data[2] > 0;
+        if (on && !pianoSettings.velocity.value) {
+            data = new Uint8Array([data[0], data[1], 127]);
+        }
         const noteID = (channel << 7) | data[1];
         if (!on && this.directNotes.delete(noteID)) {
             // Only so that a running recording gets to know about it
@@ -57,7 +61,7 @@ export class PianoMidiRouter {
             this.sendToCoil(data);
             return;
         }
-        if (!handler?.onNote(data[1], on) && outputToCoil) {
+        if (!handler?.onNote(data[1], on, pianoSettings.velocity.value && on ? data[2] : undefined) && outputToCoil) {
             if (on) {
                 this.directNotes.add(noteID);
             }

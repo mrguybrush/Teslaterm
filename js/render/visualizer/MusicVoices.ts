@@ -1,4 +1,5 @@
 import {VisualizerEvent, VisualizerPulses} from "../../common/VisualizerTypes";
+import {CoilParameters, Look, lookFor, NO_COIL, references} from "./Calibration";
 
 export interface Strike {
     // 0 to 1
@@ -36,6 +37,18 @@ const MIN_PULSE_PAUSE_MS = 40;
 export class MusicVoices {
     private readonly voices = new Map<string, Voice>();
     private readonly pulses = new Map<string, RunningPulses>();
+    private showPower = 1;
+    private settings?: Omit<CoilParameters, 'power'>;
+    // Being set in the calibration right now
+    public draft?: Look;
+
+    public get parameters(): CoilParameters {
+        return {...(this.settings ?? NO_COIL), power: this.showPower};
+    }
+
+    public get look(): Look {
+        return this.draft ?? lookFor(this.parameters, references.value);
+    }
 
     public handle(event: VisualizerEvent, now: number) {
         if (event.type === 'noteOn') {
@@ -63,6 +76,10 @@ export class MusicVoices {
             } else {
                 this.pulses.delete(event.key);
             }
+        } else if (event.type === 'power') {
+            this.showPower = event.power;
+        } else if (event.type === 'settings') {
+            this.settings = event.settings;
         } else {
             for (const key of [...this.voices.keys()].filter((candidate) => candidate.startsWith(event.source + '-'))) {
                 this.end(key);

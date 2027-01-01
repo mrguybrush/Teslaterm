@@ -31,6 +31,7 @@ import {MenuBar} from "./menu/Menu";
 import {VideoPanel} from "../flightrecord/VideoPanel";
 import {MidiPlaylistPanel} from "./MidiPlaylistPanel";
 import {NoteCapture, PianoPanel} from "./PianoPanel";
+import {pianoSettings} from "./PianoSettings";
 import {KillButton} from "./PowerPanel";
 import {ShowPanel} from "./show/ShowPanel";
 import {FrequencyScopePanel} from "./scope/FrequencyScopePanel";
@@ -101,7 +102,7 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
 
     constructor(props) {
         super(props);
-        this.state = {dockSize: 'normal', pianoActive: false, showActive: false, tool: Tool.terminal};
+        this.state = {dockSize: 'normal', pianoActive: pianoSettings.active.value, showActive: false, tool: Tool.terminal};
     }
 
     public componentDidMount() {
@@ -197,7 +198,10 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                                 disabled={disabled}
                                 active={pianoActive || capture !== undefined}
                                 capture={capture}
-                                setActive={(newActive) => this.setState({pianoActive: newActive})}
+                                setActive={(newActive) => {
+                                    pianoSettings.active.set(newActive);
+                                    this.setState({pianoActive: newActive});
+                                }}
                                 visible={openTool === Tool.piano}
                                 autonomousPresets={config.autonomousPresets}
                             />

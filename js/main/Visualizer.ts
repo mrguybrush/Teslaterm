@@ -1,4 +1,5 @@
-import {BrowserWindow} from "electron";
+import {app, BrowserWindow, Rectangle, screen} from "electron";
+import * as fs from "fs";
 import * as path from "path";
 import {CoilID} from "../common/constants";
 import {tr} from "../common/i18n";
@@ -21,6 +22,37 @@ let visualizer: BrowserWindow | undefined;
 let lastPulses = '';
 const sidNotes: Array<number | undefined> = [];
 
+// Where the window was, so that it is there again, for example on a projector
+interface WindowPlace {
+    bounds: Rectangle;
+    fullscreen: boolean;
+}
+
+function placeFile() {
+    return path.join(app.getPath('userData'), 'visualizer-window.json');
+}
+
+// Undefined if the screen it was on is not there any more
+function loadPlace(): WindowPlace | undefined {
+    try {
+        const place: WindowPlace = JSON.parse(fs.readFileSync(placeFile(), {encoding: 'utf-8'}));
+        const {height, width, x, y} = place.bounds;
+        const visible = screen.getAllDisplays().some(({workArea: area}) =>
+            x < area.x + area.width && x + width > area.x && y >= area.y - 20 && y < area.y + area.height);
+        return visible ? place : undefined;
+    } catch (e) {
+        return undefined;
+    }
+}
+
+function savePlace(place: WindowPlace) {
+    try {
+        fs.writeFileSync(placeFile(), JSON.stringify(place));
+    } catch (e) {
+        console.warn('Saving the place of the visualization:', e);
+    }
+}
+
 /** The window with the coil whose sparks follow the music, or brings it to the front if it is already open. */
 export function openVisualizer(mainWindow: BrowserWindow) {
     if (visualizer) {
@@ -28,6 +60,7 @@ export function openVisualizer(mainWindow: BrowserWindow) {
         visualizer.focus();
         return;
     }
+    const place = loadPlace();
     const newWindow = new BrowserWindow({
         autoHideMenuBar: true,
         backgroundColor: '#0b0f0e',
@@ -38,7 +71,19 @@ export function openVisualizer(mainWindow: BrowserWindow) {
         title: `TeslaTerm Flux – ${tr('Visualization')}`,
         webPreferences: {contextIsolation: false, nodeIntegration: true},
         width: 900,
+        ...place?.bounds,
     });
+    let fullscreen = false;
+    newWindow.on("enter-html-full-screen", () => fullscreen = true);
+    newWindow.on("leave-html-full-screen", () => fullscreen = false);
+    newWindow.on("close", () => savePlace({bounds: newWindow.getNormalBounds(), fullscreen}));
+    if (place?.fullscreen) {
+        // Asked for by the page itself, so that it knows about it and can leave it again
+        newWindow.webContents.once("did-finish-load", () => {
+            newWindow.webContents.executeJavaScript('document.documentElement.requestFullscreen()', true)
+                .catch((err) => console.warn('Changing to full screen:', err));
+        });
+    }
     visualizer = newWindow;
     newWindow.setMenuBarVisibility(false);
     newWindow.on("page-title-updated", (event) => event.preventDefault());
@@ -116,13 +161,24 @@ export function tickVisualizer() {
         const {bps, burstOfftime, burstOntime} = ipcs.sliders(running).getSettings();
         pulses = {bps, burstOff: burstOfftime, burstOn: burstOntime, level: getCoilLevel(running)};
     }
-    const description = JSON.stringify([coils.length > 0, pulses]);
+    // Of the strongest coil, if there are several
+    const strongest = coils.map((coil) => ipcs.sliders(coil)).filter((sliders) => sliders !== undefined)
+        .sort((a, b) => b.ontime - a.ontime)[0];
+    let settings: Extract<VisualizerEvent, { type: 'settings' }>['settings'];
+    if (strongest) {
+        const {bps, burstOfftime, burstOntime, volumeFraction} = strongest.getSettings();
+        settings = {
+            bps, burstOff: burstOfftime, burstOn: burstOntime, ontime: strongest.ontime, volume: volumeFraction,
+        };
+    }
+    const description = JSON.stringify([coils.length > 0, pulses, settings]);
     if (description !== lastPulses) {
         lastPulses = description;
         if (coils.length === 0) {
             // KILL is set or the connection was closed, so there will be no end of the sounding notes
             sendToVisualizer({source: MIDI_SOURCE, type: 'silence'});
         }
+        sendToVisualizer({settings, type: 'settings'});
         sendToVisualizer({key: PULSES_KEY, pulses, type: 'pulses'});
     }
 }

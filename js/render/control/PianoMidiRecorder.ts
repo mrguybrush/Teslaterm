@@ -13,6 +13,7 @@ export interface RecorderCallbacks {
 
 interface RecordedNote {
     note: number;
+    velocity?: number;
     startMs: number;
     endMs?: number;
 }
@@ -37,7 +38,7 @@ export class PianoMidiRecorder {
         this.beat(-COUNT_IN_BEATS);
     }
 
-    public recordNote(note: number, on: boolean) {
+    public recordNote(note: number, on: boolean, velocity?: number) {
         const time = performance.now() - this.startTime;
         // Several voices can play the same note at once, but a MIDI channel can't: a retrigger
         // ends the previous one.
@@ -47,7 +48,7 @@ export class PianoMidiRecorder {
             this.openNotes.delete(note);
         }
         if (on) {
-            const newNote = {note, startMs: time};
+            const newNote = {note, startMs: time, velocity};
             this.notes.push(newNote);
             this.openNotes.set(note, newNote);
         }
@@ -68,12 +69,12 @@ export class PianoMidiRecorder {
         const now = performance.now() - this.startTime;
         const toTick = (ms: number) => Math.max(0, Math.round(ms / this.beatMs * TICKS_PER_BEAT));
         const events: RecordedMidiEvent[] = [];
-        for (const {note, startMs, endMs} of this.notes) {
+        for (const {note, startMs, endMs, velocity} of this.notes) {
             if (now <= 0 || startMs < -EARLY_START_BEATS * this.beatMs) {
                 continue;
             }
             const tick = toTick(startMs);
-            events.push({note, tick, type: 'on'});
+            events.push({note, tick, type: 'on', velocity});
             events.push({note, tick: Math.max(tick + 1, toTick(endMs ?? now)), type: 'off'});
         }
         if (events.length === 0) {

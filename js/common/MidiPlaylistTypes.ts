@@ -55,6 +55,8 @@ export interface RecordedMidiEvent {
     tick: number;
     type: 'on' | 'off';
     note: number;
+    // Only known for notes of a MIDI keyboard
+    velocity?: number;
 }
 
 // A recording made with the piano, to be saved to the MIDI library.

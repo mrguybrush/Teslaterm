@@ -124,7 +124,7 @@ export function buildStandardMidiFile(notes: OutputNote[], division: number, mic
         const delta = Math.max(0, n.tick - lastTick);
         lastTick = n.tick;
         trackBytes.push(...encodeVarLen(delta));
-        trackBytes.push(n.type === 'on' ? 0x90 : 0x80, n.note & 0x7f, n.type === 'on' ? 100 : 0);
+        trackBytes.push(n.type === 'on' ? 0x90 : 0x80, n.note & 0x7f, n.type === 'on' ? (n as {velocity?: number}).velocity ?? 100 : 0);
     }
     trackBytes.push(...encodeVarLen(0), 0xff, 0x2f, 0x00);
 

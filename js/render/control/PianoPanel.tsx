@@ -14,6 +14,7 @@ import {RecordButton} from "../ui/RecordButton";
 import {MidiInputRouting} from "./MidiInputRouting";
 import {MidiSourceSelect} from "./MidiSourceSelect";
 import {PianoMidiRecorder} from "./PianoMidiRecorder";
+import {pianoSettings} from "./PianoSettings";
 import {clearPianoMidiHandler, PianoMidiHandler, setPianoMidiHandler} from "./PianoMidiInput";
 
 export type NoteCapture = (note: number, on: boolean) => void;
@@ -206,8 +207,8 @@ function noteName(midiNote: number): string {
     return `${name}${octave}`;
 }
 
-function noteOnBytes(note: number): Uint8Array {
-    return new Uint8Array([0x90 | MIDI_CHANNEL, note, 127]);
+function noteOnBytes(note: number, velocity: number = 127): Uint8Array {
+    return new Uint8Array([0x90 | MIDI_CHANNEL, note, velocity]);
 }
 
 function noteOffBytes(note: number): Uint8Array {
@@ -333,6 +334,7 @@ interface LoopEvent {
     offsetMs: number;
     note: number;
     on: boolean;
+    velocity?: number;
 }
 
 interface LoopLayer {
@@ -348,6 +350,9 @@ interface LoopLayerView {
 }
 
 export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
+    // How hard the held keys of a MIDI keyboard were struck, by base note
+    private readonly velocities = new Map<number, number>();
+    private stopListeningVelocity?: () => void;
     // Slide time makes the keyboard behave as a single monophonic glide voice (MIDI pitch bend
     // is channel-wide, so a "slide" can only meaningfully apply to one sounding note at a time).
     // These two track which physical key currently owns that one voice.
@@ -436,8 +441,8 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             beatPatternBeats: 1,
             beatRecordEnabled: false,
             beatsPerBar: BEATS_PER_BAR_DEFAULT,
-            bpm: BPM_DEFAULT,
-            layout: 'de',
+            bpm: pianoSettings.bpm.value,
+            layout: pianoSettings.layout.value,
             loopLayersView: [],
             loopRecording: false,
             loopStationEnabled: false,
@@ -455,7 +460,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             recordingBeat: false,
             slideEnabled: false,
             slideFactor: SLIDE_FACTOR_DEFAULT,
-            transpose: 0,
+            transpose: pianoSettings.transpose.value,
         };
     }
 
@@ -474,6 +479,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         }
         setPianoMidiHandler(this.props.coil, this.midiHandler);
         this.synth.prewarm();
+        this.stopListeningVelocity = pianoSettings.velocity.listen(() => this.forceUpdate());
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved, (result) => {
             // With multiple coils there are multiple piano panels, only one of which was recording
             if (this.waitingForSavedRecording) {
@@ -502,6 +508,16 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         if (prevState.outputToCoil !== this.state.outputToCoil) {
             this.onOutputChanged();
         }
+        if (prevState.layout !== this.state.layout) {
+            pianoSettings.layout.set(this.state.layout);
+        }
+        if (prevState.transpose !== this.state.transpose) {
+            pianoSettings.transpose.set(this.state.transpose);
+        }
+        // Not what is only there while typing
+        if (prevState.bpm !== this.state.bpm && this.state.bpm >= BPM_MIN && this.state.bpm <= BPM_MAX) {
+            pianoSettings.bpm.set(this.state.bpm);
+        }
         // The metronome's interval is otherwise fixed at whatever BPM was current when it started.
         if (prevState.bpm !== this.state.bpm && this.state.metronomeEnabled) {
             this.startMetronome();
@@ -510,6 +526,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
 
     public componentWillUnmount() {
         super.componentWillUnmount();
+        this.stopListeningVelocity?.();
         this.midiInput.release();
         clearPianoMidiHandler(this.props.coil, this.midiHandler);
         this.detachListeners();
@@ -544,6 +561,30 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         }
     }
 
+    // Ends everything that is sounding or would start to sound by itself
+    private allNotesOff() {
+        this.stopAutonomous();
+        this.stopMidiPlayback();
+        if (this.state.loopStationEnabled) {
+            this.setLoopStationEnabled(false);
+        }
+        if (this.state.recordingBeat) {
+            this.finishBeatRecording();
+        }
+        this.releaseAll();
+        this.finishAnySlide();
+        this.monoOwnerBaseNote = undefined;
+        this.monoSoundingNote = undefined;
+        for (const key of [...this.soundingVoices.keys()]) {
+            this.endVoice(key);
+        }
+        this.synth.stopAll();
+        this.midiInput.silenceCoil();
+        this.sendMidi(pitchBendBytes(0));
+        // "All notes off", for whatever the piano does not know about
+        this.sendMidi(controlChangeBytes(0x7B, 0));
+    }
+
     // For everything but notes, which the local synth has no use for
     private sendMidi(bytes: Uint8Array) {
         if (this.state.outputToCoil) {
@@ -554,10 +595,10 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     // `live` is false only when the loop station's own scheduler is the one triggering the note -
     // otherwise a recording layer would end up capturing the previous layers' looped playback
     // instead of just what the performer is actively playing.
-    private playNote(key: string, note: number, live: boolean = true) {
+    private playNote(key: string, note: number, live: boolean = true, velocity?: number) {
         if (live) {
-            this.recordLoopEvent(note, true);
-            this.midiRecorder?.recordNote(note, true);
+            this.recordLoopEvent(note, true, velocity);
+            this.midiRecorder?.recordNote(note, true, velocity);
             this.props.capture?.(note, true);
         }
         const previous = this.soundingVoices.get(key);
@@ -566,9 +607,9 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         }
         this.soundingVoices.set(key, {note, onCoil: this.state.outputToCoil});
         if (this.state.outputToCoil) {
-            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, noteOnBytes(note));
+            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiMessage, noteOnBytes(note, velocity));
         } else {
-            this.synth.noteOn(key, note);
+            this.synth.noteOn(key, note, (velocity ?? 127) / 127);
         }
     }
 
@@ -674,7 +715,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     };
 
     // Notes from an external MIDI keyboard, see PianoMidiInput.
-    private readonly onExternalNote = (note: number, on: boolean): boolean => {
+    private readonly onExternalNote = (note: number, on: boolean, velocity?: number): boolean => {
         if (!on && this.state.pressedBaseNotes.has(note)) {
             this.release(note);
             return true;
@@ -683,11 +724,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         // never with multiple coils: the piano plays on all of them, but each MIDI keyboard is
         // assigned to a specific one.
         if (this.state.outputToCoil && (this.props.multicoil || !this.props.active)) {
-            this.midiRecorder?.recordNote(note, on);
+            this.midiRecorder?.recordNote(note, on, velocity);
             return false;
         }
         if (on) {
-            this.press(note);
+            this.press(note, velocity);
         }
         return true;
     };
@@ -704,10 +745,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         return this.state.outputToCoil && this.props.disabled;
     }
 
-    private press(baseNote: number) {
+    private press(baseNote: number, velocity?: number) {
         if (this.interactionBlocked() || this.state.pressedBaseNotes.has(baseNote)) {
             return;
         }
+        this.velocities.set(baseNote, velocity);
         this.setState((s) => ({pressedBaseNotes: new Set(s.pressedBaseNotes).add(baseNote)}));
         this.heldStack.push(baseNote);
         // Any key can tap in the rhythm while recording a beat - only the timing (including how
@@ -745,14 +787,14 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             if (this.monoSoundingNote !== undefined && this.monoSoundingNote !== note) {
                 this.slideTo(baseNote, note);
             } else if (this.monoSoundingNote === undefined) {
-                this.playNote('mono', note);
+                this.playNote('mono', note, true, velocity);
                 this.monoOwnerBaseNote = baseNote;
                 this.monoSoundingNote = note;
             }
             return;
         }
         this.soundModeFor.set(baseNote, 'normal');
-        this.playNote(String(baseNote), note);
+        this.playNote(String(baseNote), note, true, velocity);
         this.soundingNoteFor.set(baseNote, note);
     }
 
@@ -841,7 +883,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 this.finishAnySlide();
                 this.stopNote('mono', fromNote);
                 this.sendMidi(pitchBendBytes(0));
-                this.playNote('mono', targetNote);
+                this.playNote('mono', targetNote, true, this.velocities.get(newOwnerBaseNote));
                 this.monoOwnerBaseNote = newOwnerBaseNote;
                 this.monoSoundingNote = targetNote;
             }
@@ -861,7 +903,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             run.notes = intervals.map((offset) => clampNote(rootNote + offset));
             run.index = (run.index + 1) % run.notes.length;
             run.soundingNote = run.notes[run.index];
-            this.playNote(key, run.soundingNote);
+            this.playNote(key, run.soundingNote, true, this.velocities.get(baseNote));
         };
         step();
         run.handle = setInterval(step, this.beatMs() / this.state.arpeggioNotesPerBeat);
@@ -887,7 +929,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         const notes = intervals.map((offset) => clampNote(rootNote + offset));
         this.chordNotesFor.set(baseNote, notes);
         for (const chordNote of notes) {
-            this.playNote(`chord-${baseNote}-${chordNote}`, chordNote);
+            this.playNote(`chord-${baseNote}-${chordNote}`, chordNote, true, this.velocities.get(baseNote));
         }
     }
 
@@ -920,7 +962,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             const newNotes = intervals.map((offset) => clampNote(rootNote + offset));
             this.chordNotesFor.set(baseNote, newNotes);
             for (const chordNote of newNotes) {
-                this.playNote(`chord-${baseNote}-${chordNote}`, chordNote);
+                this.playNote(`chord-${baseNote}-${chordNote}`, chordNote, true, this.velocities.get(baseNote));
             }
         }
     }
@@ -942,7 +984,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             for (const event of pattern) {
                 const t = setTimeout(() => {
                     if (event.on) {
-                        this.playNote(key, note);
+                        this.playNote(key, note, true, this.velocities.get(baseNote));
                     } else {
                         this.stopNote(key, note);
                     }
@@ -1182,10 +1224,10 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         }
         this.stopMidiPlayback();
         const msPerTick = 60000 / recording.bpm / recording.division;
-        for (const {note, tick, type} of recording.events) {
+        for (const {note, tick, type, velocity} of recording.events) {
             this.midiPlaybackTimeouts.push(setTimeout(() => {
                 if (type === 'on') {
-                    this.playNote(`recording-${note}`, note, false);
+                    this.playNote(`recording-${note}`, note, false, velocity);
                 } else {
                     this.stopNote(`recording-${note}`, note, false);
                 }
@@ -1388,7 +1430,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     // clock regardless of exactly when the user clicked Record, then starts looping automatically
     // alongside whatever's already playing (overdub).
 
-    private recordLoopEvent(note: number, on: boolean) {
+    private recordLoopEvent(note: number, on: boolean, velocity?: number) {
         if (!this.loopRecording) {
             return;
         }
@@ -1403,7 +1445,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 }
                 this.recordStartTime = now;
             }
-            this.currentRecordingEvents.push({note, offsetMs: now - this.recordStartTime, on});
+            this.currentRecordingEvents.push({note, offsetMs: now - this.recordStartTime, on, velocity});
             this.firstLayerLastEventTime = now;
             return;
         }
@@ -1411,7 +1453,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             return;
         }
         const offsetMs = (now - this.loopStartTime) % this.loopLengthMs;
-        this.currentRecordingEvents.push({note, offsetMs, on});
+        this.currentRecordingEvents.push({note, offsetMs, on, velocity});
     }
 
     private setLoopStationEnabled(enabled: boolean) {
@@ -1578,7 +1620,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 const key = `loop-${layer.id}-${ev.note}`;
                 const timeout = setTimeout(() => {
                     if (ev.on) {
-                        this.playNote(key, ev.note, false);
+                        this.playNote(key, ev.note, false, ev.velocity);
                     } else {
                         this.stopNote(key, ev.note, false);
                     }
@@ -1603,7 +1645,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 <Form.Check
                     type={'switch'}
                     id={'piano-active-toggle'}
-                    label={tr('Piano active')}
+                    label={tr('Keyboard piano')}
                     title={tr('Play with the computer keyboard. Keeps working after switching to another tab.')}
                     checked={this.props.active}
                     onChange={(ev) => this.props.setActive(ev.target.checked)}
@@ -1616,6 +1658,22 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     checked={this.state.outputToCoil}
                     onChange={(ev) => this.setState({outputToCoil: ev.target.checked})}
                 />
+                <Form.Check
+                    type={'switch'}
+                    id={'piano-velocity'}
+                    label={tr('Velocity')}
+                    title={tr('On: notes of a MIDI keyboard are as loud as they are struck. Off: all at full level.')}
+                    checked={pianoSettings.velocity.value}
+                    onChange={(ev) => pianoSettings.velocity.set(ev.target.checked)}
+                />
+                <button
+                    type={'button'}
+                    className={'btn btn-secondary btn-sm'}
+                    title={tr('Ends all notes, the loop, arpeggios and the autonomous mode')}
+                    onClick={() => this.allNotesOff()}
+                >
+                    {tr('All notes off')}
+                </button>
             </div>
             <div className={'fx-tool-group'} role={'group'} aria-label={tr('Transpose')}>
                 {step('−12', tr('One octave down'), -OCTAVE_SEMITONES)}

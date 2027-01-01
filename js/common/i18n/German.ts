@@ -439,7 +439,19 @@ export const GERMAN = {
     'Drag the ends to trim this song in the playlist': 'Enden ziehen, um den Song in der Playlist zu kürzen',
 
     // Piano
-    'Piano active': 'Piano aktiv',
+    'Keyboard piano': 'Tastatur Piano',
+    'Match to the real coil': 'Mit echter Spule abgleichen',
+    'Spark length': 'Blitzlänge',
+    'Branching': 'Verzweigung',
+    'Brightness': 'Helligkeit',
+    'Ground strikes per minute': 'Erdschlüsse pro Minute',
+    'Save reference': 'Referenz speichern',
+    'References ({count})': 'Referenzen ({count})',
+    'Delete reference': 'Referenz löschen',
+    'No coil': 'Keine Spule',
+    'On: notes of a MIDI keyboard are as loud as they are struck. Off: all at full level.': 'An: Noten vom MIDI-Keyboard sind so laut wie angeschlagen. Aus: alle mit voller Stärke.',
+    'Ends all notes, the loop, arpeggios and the autonomous mode': 'Beendet alle Noten, den Loop, Arpeggios und den Auto-Modus',
+    'All notes off': 'Alle Noten aus',
     'Play with the computer keyboard. Keeps working after switching to another tab.': 'Mit der Computertastatur spielen. Geht auch weiter, wenn ein anderer Tab offen ist.',
     'Output to coil': 'Ausgabe auf Spule',
     'Off: everything is only heard on this PC. On: notes go to the coil, including those of the MIDI keyboard.': 'Aus: Alles ist nur an diesem PC zu hören. An: Die Noten gehen an die Spule, auch die vom MIDI-Keyboard.',
@@ -676,6 +688,8 @@ export const GERMAN = {
 
     // Visualization window
     'Visualization': 'Visualisierung',
+    'Full screen': 'Vollbild',
+    'Leave full screen': 'Vollbild beenden',
     'Visualization: a coil sparking to the music, in a new window': 'Visualisierung: Spule mit Blitzen im Takt der Musik, in neuem Fenster',
     'Play some music in the main window. Double-click or F11 for full screen.': 'Spiel im Hauptfenster Musik ab. Doppelklick oder F11 für Vollbild.',
 

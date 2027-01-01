@@ -160,7 +160,15 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         };
     }
 
+    // For the visualization, which may be opened at any time
+    private powerTimer?: number;
+
+    private sendPower(power: number) {
+        processIPC.send(IPC_CONSTANTS_TO_MAIN.visualizer.event, {power, type: 'power'});
+    }
+
     public componentDidMount() {
+        this.powerTimer = window.setInterval(() => this.sendPower(this.power), 500);
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.shows, (shows) => this.onShows(shows));
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.imported, (show) => {
             // It is stored already, so if this panel was just opened it may be in the list
@@ -216,6 +224,11 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
 
     public componentWillUnmount() {
         super.componentWillUnmount();
+        window.clearInterval(this.powerTimer);
+        // A show which goes on playing keeps its power
+        if (this.state.playback !== 'playing') {
+            this.sendPower(1);
+        }
         window.removeEventListener('keydown', this.onKeyDown);
         cancelAnimationFrame(this.animation);
         this.stopRecording();

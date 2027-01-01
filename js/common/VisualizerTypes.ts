@@ -16,4 +16,8 @@ export type VisualizerEvent =
     { type: 'noteOn', key: string, note: number, level: number } |
     { type: 'noteOff', key: string } |
     { type: 'pulses', key: string, pulses?: VisualizerPulses } |
-    { type: 'silence', source: string };
+    { type: 'silence', source: string } |
+    // The power of the show, 1 is normal
+    { type: 'power', power: number } |
+    // What is set with the sliders, undefined without a coil
+    { type: 'settings', settings?: { ontime: number, bps: number, burstOn: number, burstOff: number, volume: number } };

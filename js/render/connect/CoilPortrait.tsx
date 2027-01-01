@@ -72,18 +72,17 @@ interface SparkLayer {
 }
 
 const HAZE_LAYERS: SparkLayer[] = [
-    {blur: 7, color: '150, 50, 255', opacity: .5, width: 6},
-    {blur: 1.8, color: '190, 80, 255', opacity: .75, width: 2.2},
+    {blur: 7, color: '80, 85, 255', opacity: .5, width: 6},
+    {blur: 1.8, color: '115, 130, 255', opacity: .75, width: 2.2},
 ];
-const THREAD_LAYERS: SparkLayer[] = [{blur: .45, color: '250, 225, 255', opacity: .95, width: .9}];
+const THREAD_LAYERS: SparkLayer[] = [{blur: .45, color: '222, 235, 255', opacity: .95, width: .9}];
 // Only the brightest ones light up their surroundings and are overexposed in the middle
-const FLASH_HAZE: SparkLayer = {blur: 15, color: '165, 70, 255', opacity: .5, width: 15};
-const FLASH_THREAD: SparkLayer = {blur: 1.1, color: '255, 235, 255', opacity: .8, width: 2.4};
+const FLASH_HAZE: SparkLayer = {blur: 15, color: '85, 105, 255', opacity: .5, width: 15};
+const FLASH_THREAD: SparkLayer = {blur: 1.1, color: '230, 240, 255', opacity: .8, width: 2.4};
 // Nothing in the haze is sharp, so it does not need many pixels
 const HAZE_RESOLUTION = .4;
 const FLASH_FROM = 1;
 // Every now and then a spark hits the ground instead of ending in the air
-const IMPACT_PAUSE_MS = [3000, 4000];
 const IMPACT_LIFE_MS = 340;
 const IMPACT_BRIGHTNESS = 1.9;
 // Pieces of about the same strength are drawn together
@@ -126,7 +125,7 @@ function measureForMusic(width: number, height: number): Geometry {
     const unit = Math.min(height * .95, width * 1.2);
     // All sparks leave to the right, so the coil stands to the left and the tip of the wire in the middle. In a narrow
     // window the plate has to stay visible.
-    const shift = Math.max(0, Math.min(unit * .17, width / 2 - unit * (PLATE_R + .02)));
+    const shift = Math.max(0, Math.min(unit * .36, width / 2 - unit * (PLATE_R + .02)));
     return {cx: width / 2 - shift, floor: height * .5 + unit * .41, unit};
 }
 
@@ -334,9 +333,6 @@ function drawCoil(ctx: CanvasRenderingContext2D, g: Geometry) {
     drawPrimary(ctx, g, false);
     drawToroid(ctx, g, false);
     drawSecondary(ctx, g);
-    drawPrimary(ctx, g, true);
-    drawToroid(ctx, g, true);
-
     const [foot, tip] = breakout(g);
     const wire = ctx.createLinearGradient(foot.x, foot.y, tip.x, tip.y);
     wire.addColorStop(0, '#b99a78');
@@ -348,13 +344,15 @@ function drawCoil(ctx: CanvasRenderingContext2D, g: Geometry) {
     ctx.moveTo(foot.x, foot.y);
     ctx.lineTo(tip.x, tip.y);
     ctx.stroke();
+    // Over the wire, so that it comes out from inside
+    drawPrimary(ctx, g, true);
+    drawToroid(ctx, g, true);
 }
 
-/** The wire on the topmost tube which all sparks start from: its foot and its tip. */
+/** The wire which all sparks start from: its foot on the secondary inside the toroid, and its tip. */
 function breakout(g: Geometry): [Point, Point] {
-    const {height, radius} = RINGS[RINGS.length - 1];
-    const foot = place(g, radius, .28 * Math.PI, height);
-    return [foot, {x: foot.x + g.unit * .104, y: foot.y - g.unit * .066}];
+    const foot = place(g, COIL_R, .15 * Math.PI, TOROID_HEIGHT + RING_PITCH);
+    return [foot, {x: foot.x + g.unit * .265, y: foot.y - g.unit * .078}];
 }
 
 /** One arm with its twigs: crooked in detail, but always pulled back to its general direction. */
@@ -572,8 +570,10 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         const [, tip] = breakout(this.geometry);
         // In the direction of the wire, more to the side than up
         const angle = -Math.PI * (direction * .32 - .04);
-        const arms = this.streamers.length < CROWDED ?
+        const look = this.props.music?.look;
+        const usual = this.streamers.length < CROWDED ?
             1 + Math.round(energy * 2 + Math.random() * 1.4) : 1 + Math.round(energy);
+        const arms = Math.max(1, Math.round(usual * (look?.branches ?? 1)));
         for (let i = 0; i < arms; ++i) {
             const spread = ((i + Math.random()) / arms - .5) * (arms > 1 ? 1.2 : .5);
             const share = (i === 0 ? 1 : .45 + Math.random() * .5);
@@ -583,7 +583,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         }
         // In the visualization they have to hold their own next to those that hit the ground
         const [dimmest, thickness] = this.props.music ? [.5, 1.05 + .3 * energy] : [.28, 1];
-        const brightness = (dimmest + 1.3 * energy) * (.85 + Math.random() * .3);
+        const brightness = (dimmest + 1.3 * energy) * (.85 + Math.random() * .3) * (look?.brightness ?? 1);
         this.streamers.push({
             ...paintStreamer(pieces, this.lineScale * thickness, brightness, this.canvasRef.current),
             born: now,
@@ -596,8 +596,8 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         const {cx, unit} = this.geometry;
         const [, tip] = breakout(this.geometry);
         // Beside the coil and a little in front of it
-        const target = place(this.geometry, .36 + Math.random() * .24, Math.random() * .2 * Math.PI, 0);
-        target.x = Math.min(Math.max(target.x, cx + unit * .31), this.canvasRef.current.offsetWidth - 12);
+        const target = place(this.geometry, .4 + Math.random() * .24, Math.random() * .2 * Math.PI, 0);
+        target.x = Math.min(Math.max(target.x, cx + unit * .39), this.canvasRef.current.offsetWidth - 12);
         target.y = Math.min(target.y, this.canvasRef.current.offsetHeight - 22);
         const pieces = growImpact(tip, target, unit, this.lineScale);
         this.streamers.push({
@@ -614,18 +614,25 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         if (this.props.music) {
             const strikes = this.props.music.getStrikes(now);
             const free = Math.max(0, Math.min(MAX_NEW_STREAMERS, ENOUGH_STREAMERS - this.streamers.length));
-            for (const {lifeMs, pitch, strength} of strikes.slice(0, free)) {
+            const look = this.props.music.look;
+            for (const {lifeMs, pitch, strength} of strikes.slice(0, look.length > 0 ? free : 0)) {
                 // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
-                const length = (.24 + .84 * strength) * (1.1 - .35 * pitch);
+                const length = (.24 + .84 * strength) * (1.1 - .35 * pitch) * look.length;
                 this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);
             }
             // Together with another spark, so it always fits the rhythm
-            if (strikes.length > 0 && (this.nextImpact === undefined || now >= this.nextImpact)) {
+            if (strikes.length > 0 && look.impacts >= .5) {
+                const pause = 60000 / look.impacts;
+                // More of them have to show at once, not only after a long pause which was planned before
                 if (this.nextImpact !== undefined) {
-                    this.hitGround(now);
+                    this.nextImpact = Math.min(this.nextImpact, now + 1.2 * pause);
                 }
-                const [shortest, longest] = IMPACT_PAUSE_MS;
-                this.nextImpact = now + shortest + Math.random() * (longest - shortest);
+                if (this.nextImpact === undefined || now >= this.nextImpact) {
+                    if (this.nextImpact !== undefined) {
+                        this.hitGround(now);
+                    }
+                    this.nextImpact = now + pause * (.8 + Math.random() * .4);
+                }
             }
             this.streamers = this.streamers.slice(-MAX_STREAMERS);
         } else if (now >= this.nextStrike) {
@@ -643,10 +650,10 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         }
         const radius = this.geometry.unit * .34;
         const light = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-        light.addColorStop(0, 'rgba(255, 235, 255, .95)');
-        light.addColorStop(.07, 'rgba(225, 150, 255, .7)');
-        light.addColorStop(.3, 'rgba(160, 70, 250, .45)');
-        light.addColorStop(1, 'rgba(150, 60, 240, 0)');
+        light.addColorStop(0, 'rgba(232, 242, 255, .95)');
+        light.addColorStop(.07, 'rgba(150, 180, 255, .7)');
+        light.addColorStop(.3, 'rgba(80, 100, 250, .45)');
+        light.addColorStop(1, 'rgba(70, 90, 240, 0)');
         ctx.save();
         ctx.globalAlpha = fade(streamer, now);
         ctx.translate(streamer.impact.x, streamer.impact.y);
@@ -669,8 +676,8 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         const light = Math.max(0, ...this.streamers.map((streamer) => streamer.brightness * fade(streamer, now)));
         if (light > 0) {
             const glow = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, unit * .5);
-            glow.addColorStop(0, `rgba(150, 70, 240, ${Math.min(.5, .24 * light)})`);
-            glow.addColorStop(1, 'rgba(150, 70, 240, 0)');
+            glow.addColorStop(0, `rgba(80, 100, 245, ${Math.min(.5, .24 * light)})`);
+            glow.addColorStop(1, 'rgba(80, 100, 245, 0)');
             ctx.fillStyle = glow;
             ctx.fillRect(0, 0, width, height);
         }
@@ -680,8 +687,8 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         if (light > 0) {
             // Its reflection on the metal
             const shine = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, unit * .42);
-            shine.addColorStop(0, `rgba(190, 120, 255, ${Math.min(.42, .2 * light)})`);
-            shine.addColorStop(1, 'rgba(190, 120, 255, 0)');
+            shine.addColorStop(0, `rgba(125, 150, 255, ${Math.min(.42, .2 * light)})`);
+            shine.addColorStop(1, 'rgba(125, 150, 255, 0)');
             ctx.fillStyle = shine;
             ctx.globalCompositeOperation = 'source-atop';
             ctx.fillRect(0, 0, width, height);
