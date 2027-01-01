@@ -10,6 +10,7 @@ import {
     MidiRecordingResult,
 } from "./MidiPlaylistTypes";
 import {AllFaders, MixerLayer} from "./MixerTypes";
+import {Show, ShowPlayerState} from "./ShowTypes";
 import {SingleConnectionOptions} from "./SingleConnectionOptions";
 import {TTConfig} from "./TTConfig";
 import {SyncedUIConfig} from "./UIConfig";
@@ -58,6 +59,10 @@ export const IPC_CONSTANTS_TO_RENDERER = {
         recordingSaved: makeKey<MidiRecordingResult>('midi-playlist-recording-saved'),
         savedPlaylists: makeKey<string[]>('midi-playlist-saved-list'),
         songEnded: makeKey<undefined>('midi-playlist-song-ended'),
+    },
+    show: {
+        playerState: makeKey<ShowPlayerState>('show-player-state'),
+        shows: makeKey<Show[]>('show-list'),
     },
     openToastOn: makeKey<[ToastData, CoilID?]>('open-toast-coil'),
     registerCoil: makeKey<[coil: CoilID, multicoil: boolean]>('register-coil'),

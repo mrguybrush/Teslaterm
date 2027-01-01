@@ -16,6 +16,7 @@ import {ByCoilMiscIPC, CommonMiscIPC, sendCoilSync} from "./Misc";
 import {MixerIPC} from "./MixerIPC";
 import {ScopeIPC} from "./Scope";
 import {ScriptingIPC} from "./Scripting";
+import {ShowIPC} from "./ShowIPC";
 import {registerCommonSliderIPC, SlidersIPC} from "./sliders";
 import {TemporaryIPC} from "./TemporaryIPC";
 import {TerminalIPC} from "./terminal";
@@ -83,6 +84,7 @@ export class IPCCollection {
     public readonly menu: CommonMenuIPC;
     public readonly midiPlaylist: MidiPlaylistIPC;
     public readonly mixer: MixerIPC;
+    public readonly show: ShowIPC;
     private readonly commandsByCoil: Map<CoilID, CommandIPC> = new Map<CoilID, CommandIPC>();
     private readonly terminalByCoil: Map<CoilID, TerminalIPC> = new Map<CoilID, TerminalIPC>();
     private readonly menuByCoil: Map<CoilID, PerCoilMenuIPC> = new Map<CoilID, PerCoilMenuIPC>();
@@ -102,6 +104,7 @@ export class IPCCollection {
         this.menu = new CommonMenuIPC(process);
         this.midiPlaylist = new MidiPlaylistIPC(process);
         this.mixer = new MixerIPC(process);
+        this.show = new ShowIPC(process);
         this.processIPC = process;
     }
 
@@ -164,6 +167,7 @@ export class IPCCollection {
         this.metersByCoil.forEach((ipc) => ipc.tick());
         this.slidersByCoil.forEach((ipc) => ipc.tick100());
         this.midiPlaylist.tick100();
+        this.show.tick100();
     }
 }
 

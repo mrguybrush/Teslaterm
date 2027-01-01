@@ -1,0 +1,712 @@
+import React from "react";
+import {Button, Form, Modal} from "react-bootstrap";
+import {
+    ArrowClockwise,
+    ArrowCounterclockwise,
+    ArrowsAngleExpand,
+    LightningCharge,
+    MusicNoteBeamed,
+    PauseFill,
+    Pencil,
+    PlayFill,
+    PlusLg,
+    SkipStartFill,
+    StopFill,
+    Trash,
+    ZoomIn,
+    ZoomOut,
+} from "react-bootstrap-icons";
+import {CoilID} from "../../../common/constants";
+import {tr} from "../../../common/i18n";
+import {IPC_CONSTANTS_TO_MAIN} from "../../../common/IPCConstantsToMain";
+import {getToRenderIPCPerCoil, IPC_CONSTANTS_TO_RENDERER, ISliderState} from "../../../common/IPCConstantsToRenderer";
+import {MidiLibraryEntry} from "../../../common/MidiPlaylistTypes";
+import {MidiSong, parseMidiSong} from "../../../common/MidiSong";
+import {ShowPlayer} from "../../../common/ShowPlayer";
+import {
+    blockEnd,
+    newID,
+    roundTime,
+    Show,
+    ShowBlock,
+    showLength,
+    ShowPlaybackState,
+    ShowPlayerState,
+} from "../../../common/ShowTypes";
+import {ShowPreviewOutput} from "../../audio/ShowPreviewOutput";
+import {processIPC} from "../../ipc/IPCProvider";
+import {TTComponent} from "../../TTComponent";
+import {MidiPicker} from "./MidiPicker";
+import {canSplit, changeBlock, insertBlock, moveBlock, ShowHistory, splitBlock} from "./ShowEditing";
+import {ShowInspector} from "./ShowInspector";
+import {formatTime, ShowTimeline} from "./ShowTimeline";
+
+export interface ShowPanelProps {
+    coil: CoilID;
+    disabled: boolean;
+    // The sliders are synchronized only when something changes, so the panel needs to know how they are right now
+    getSliders: () => ISliderState | undefined;
+}
+
+type Dialog = { type: 'rename', name: string } | { type: 'delete' } | { type: 'midi' };
+
+interface ShowPanelState {
+    // Not known until the main process has sent them
+    shows?: Show[];
+    showID?: string;
+    selectedID?: string;
+    library?: MidiLibraryEntry[];
+    sliders?: ISliderState;
+    scale: number;
+    outputToCoil: boolean;
+    playback: ShowPlaybackState;
+    // Where playback starts
+    cursor: number;
+    dialog?: Dialog;
+    // MIDI file which was to be inserted, but is damaged
+    unreadable?: string;
+}
+
+// The panel only exists while its tab is open. This is kept until the program is closed.
+let lastShowID: string | undefined;
+const histories = new Map<string, ShowHistory>();
+
+const SAVE_DELAY_MS = 400;
+const COIL_UPDATE_MS = 100;
+const DEFAULT_BLOCK_SECONDS = 5;
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 400;
+const CHANNELS = IPC_CONSTANTS_TO_MAIN.show;
+
+/** Editor for shows: normal operation and MIDI files one after the other on a timeline. */
+export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
+    private readonly timelineRef = React.createRef<ShowTimeline>();
+    private readonly timeRef = React.createRef<HTMLSpanElement>();
+    private readonly songs = new Map<string, MidiSong>();
+    private readonly requestedSongs = new Set<string>();
+    private preview?: ShowPlayer;
+    // State of the coil, and when it was received
+    private coilState?: ShowPlayerState;
+    private coilStateTime = 0;
+    private unsaved?: Show;
+    private saveTimer?: ReturnType<typeof setTimeout>;
+    private coilTimer?: ReturnType<typeof setTimeout>;
+    private animation?: number;
+    private fittedID?: string;
+    private insertWhenLoaded?: string;
+
+    constructor(props: ShowPanelProps) {
+        super(props);
+        this.state = {
+            cursor: 0, outputToCoil: false, playback: 'stopped', scale: 40, sliders: props.getSliders(),
+        };
+    }
+
+    public componentDidMount() {
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.shows, (shows) => this.onShows(shows));
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.playerState, (state) => this.onCoilState(state));
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.library, (library) => this.setState({library}));
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.previewFile, ({bytes, filename}) => {
+            try {
+                this.songs.set(filename, parseMidiSong(new Uint8Array(bytes)));
+                this.forceUpdate();
+            } catch (e) {
+                console.warn('Failed to read MIDI file', filename, e);
+            }
+            if (this.insertWhenLoaded === filename) {
+                this.addMidiBlock(filename);
+            }
+        });
+        this.addIPCListener(
+            getToRenderIPCPerCoil(this.props.coil).sliders.syncSettings, (sliders) => this.setState({sliders}),
+        );
+        processIPC.send(CHANNELS.requestShows, undefined);
+        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.requestLibrary, undefined);
+        window.addEventListener('keydown', this.onKeyDown);
+    }
+
+    public componentDidUpdate(old: ShowPanelProps) {
+        const show = this.show;
+        if (show && this.fittedID !== show.id && this.timelineRef.current) {
+            this.fittedID = show.id;
+            this.fit();
+        }
+        this.requestSongs();
+        this.showPosition();
+        if (this.props.disabled && !old.disabled) {
+            this.setState({outputToCoil: false});
+        }
+    }
+
+    public componentWillUnmount() {
+        super.componentWillUnmount();
+        window.removeEventListener('keydown', this.onKeyDown);
+        cancelAnimationFrame(this.animation);
+        this.endPreview();
+        this.save();
+        if (this.coilTimer) {
+            clearTimeout(this.coilTimer);
+            this.sendToCoil();
+        }
+    }
+
+    public render() {
+        const show = this.show;
+        return <div className={'fx-show'}>
+            {this.state.shows && (show ? <>
+                {this.renderToolbar(show)}
+                <div className={'fx-show-timeline'}>
+                    <div className={'fx-show-zoom'}>
+                        {this.button(tr('Zoom out'), <ZoomOut/>, () => this.zoom(0.667))}
+                        {this.button(tr('Zoom in (Ctrl+mouse wheel)'), <ZoomIn/>, () => this.zoom(1.5))}
+                        {this.button(tr('See the whole show'), <ArrowsAngleExpand/>, () => this.fit())}
+                    </div>
+                    <ShowTimeline
+                        ref={this.timelineRef}
+                        blocks={this.blocks}
+                        selectedID={this.state.selectedID}
+                        scale={this.state.scale}
+                        maxOntime={this.maxOntime}
+                        getSong={(filename) => this.songs.get(filename)}
+                        isMissing={(filename) => this.isMissing(filename)}
+                        select={(selectedID) => this.setState({selectedID})}
+                        seek={(time) => this.seek(roundTime(time))}
+                        change={(blocks, key) => this.changeBlocks(blocks, key, Infinity)}
+                        zoom={(factor) => this.zoom(factor)}
+                    />
+                </div>
+                {this.state.unreadable && <p className={'fx-show-note'} role={'alert'}>
+                    {tr('"{name}" could not be read and was not inserted.', {name: this.state.unreadable})}
+                </p>}
+                {this.renderInspector()}
+            </> : <div className={'fx-show-empty'}>
+                <p>{
+                    tr('A show plays normal operation and MIDI files one after the other, exactly as you arrange them.')
+                }</p>
+                <Button onClick={() => this.createShow()}><PlusLg/> {tr('New show')}</Button>
+            </div>)}
+            {this.renderDialog()}
+        </div>;
+    }
+
+    private get show(): Show | undefined {
+        return this.state.shows?.find(({id}) => id === this.state.showID);
+    }
+
+    // For now there is exactly one coil and therefore one track
+    private get blocks(): ShowBlock[] {
+        return this.show?.tracks[0].blocks ?? [];
+    }
+
+    private get selected(): ShowBlock | undefined {
+        return this.blocks.find(({id}) => id === this.state.selectedID);
+    }
+
+    private get history(): ShowHistory {
+        const {showID} = this.state;
+        if (!histories.has(showID)) {
+            histories.set(showID, new ShowHistory());
+        }
+        return histories.get(showID);
+    }
+
+    private get maxOntime() {
+        return this.state.sliders?.maxOntime || 400;
+    }
+
+    private get coilPlays() {
+        return this.coilState !== undefined && this.coilState.state !== 'stopped';
+    }
+
+    private get position(): number {
+        if (this.coilPlays) {
+            const elapsed = this.coilState.state === 'playing' ? (performance.now() - this.coilStateTime) / 1000 : 0;
+            return Math.min(this.coilState.position + elapsed, this.show ? showLength(this.show) : Infinity);
+        } else {
+            return this.preview?.position ?? this.state.cursor;
+        }
+    }
+
+    private renderToolbar(show: Show) {
+        const {outputToCoil, playback, shows} = this.state;
+        const playing = playback === 'playing';
+        return <div className={'fx-show-toolbar'}>
+            <div className={'fx-show-group'}>
+                <Form.Select
+                    size={'sm'}
+                    aria-label={tr('Show')}
+                    value={show.id}
+                    onChange={(ev) => this.openShow(ev.target.value)}
+                >
+                    {shows.map(({id, name}) => <option key={id} value={id}>{name}</option>)}
+                </Form.Select>
+                {this.button(tr('New show'), <PlusLg/>, () => this.createShow())}
+                {this.button(tr('Rename show'), <Pencil/>, () => this.setState({
+                    dialog: {name: show.name, type: 'rename'},
+                }))}
+                {this.button(tr('Delete show'), <Trash/>, () => this.setState({dialog: {type: 'delete'}}))}
+            </div>
+            <div className={'fx-show-group'}>
+                {this.button(
+                    tr('Undo (Ctrl+Z)'), <ArrowCounterclockwise/>, () => this.undo(), !this.history.canUndo,
+                )}
+                {this.button(tr('Redo (Ctrl+Y)'), <ArrowClockwise/>, () => this.redo(), !this.history.canRedo)}
+            </div>
+            <Form.Check
+                type={'switch'}
+                id={'show-output-to-coil'}
+                label={tr('Output to coil')}
+                checked={outputToCoil}
+                disabled={this.props.disabled}
+                onChange={(ev) => {
+                    this.stop();
+                    this.setState({outputToCoil: ev.target.checked});
+                }}
+            />
+            <div className={'fx-show-group'}>
+                {this.button(tr('To the start (Home)'), <SkipStartFill/>, () => this.seek(0))}
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn fx-show-play'}
+                    title={playing ? tr('Pause (Space)') : tr('Play (Space)')}
+                    aria-label={playing ? tr('Pause') : tr('Play')}
+                    disabled={this.blocks.length === 0}
+                    onClick={() => this.togglePlay()}
+                >{playing ? <PauseFill/> : <PlayFill/>}</button>
+                {this.button(tr('Stop'), <StopFill/>, () => this.stop(), playback === 'stopped')}
+                <span className={'fx-show-time'}>
+                    <span ref={this.timeRef}>0:00.0</span> / {formatTime(showLength(show), 1)}
+                </span>
+            </div>
+            <div className={'fx-show-group'}>
+                <Button size={'sm'} variant={'secondary'} onClick={() => this.addNormalBlock()}>
+                    <LightningCharge/> {tr('Normal operation')}
+                </Button>
+                <Button size={'sm'} variant={'secondary'} onClick={() => this.setState({dialog: {type: 'midi'}})}>
+                    <MusicNoteBeamed/> {tr('MIDI file')}
+                </Button>
+            </div>
+        </div>;
+    }
+
+    private button(title: string, icon: React.ReactNode, onClick: () => any, disabled: boolean = false) {
+        return <button
+            type={'button'}
+            className={'fx-icon-btn small'}
+            title={title}
+            aria-label={title}
+            disabled={disabled}
+            onClick={onClick}
+        >{icon}</button>;
+    }
+
+    private renderInspector() {
+        const block = this.selected;
+        if (!block) {
+            return this.blocks.length > 0 && <p className={'fx-show-note'}>
+                {tr('Click a block to change its values. Drag it to move it, drag its edges to change its length.')}
+            </p>;
+        }
+        return <ShowInspector
+            key={block.id}
+            block={block}
+            maxOntime={this.maxOntime}
+            maxBPS={this.state.sliders?.maxBPS || 1000}
+            canSplit={canSplit(block, this.position)}
+            move={(start) => this.changeBlocks(moveBlock(this.blocks, block.id, start))}
+            change={(changes) => this.changeBlocks(
+                changeBlock(this.blocks, block.id, changes), block.id + Object.keys(changes).join(),
+            )}
+            split={() => this.split()}
+            duplicate={() => this.duplicate()}
+            remove={() => this.remove()}
+        />;
+    }
+
+    private renderDialog() {
+        const {dialog} = this.state;
+        const show = this.show;
+        const close = () => this.setState({dialog: undefined});
+        if (dialog?.type === 'midi') {
+            return <MidiPicker
+                library={this.state.library ?? []}
+                pick={({filename}) => this.addMidiBlock(filename)}
+                close={close}
+            />;
+        } else if (dialog?.type === 'rename') {
+            const name = dialog.name.trim();
+            const confirm = () => {
+                if (name) {
+                    this.commit({...show, name});
+                    close();
+                }
+            };
+            return <Modal show={true} onHide={close}>
+                <Modal.Header closeLabel={tr('Close')} closeButton>
+                    <Modal.Title>{tr('Rename show')}</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <Form.Control
+                        autoFocus={true}
+                        aria-label={tr('Name')}
+                        value={dialog.name}
+                        maxLength={100}
+                        onFocus={(ev) => ev.target.select()}
+                        onChange={(ev) => this.setState({dialog: {name: ev.target.value, type: 'rename'}})}
+                        onKeyDown={(ev) => ev.key === 'Enter' && confirm()}
+                    />
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button variant={'secondary'} onClick={close}>{tr('Cancel')}</Button>
+                    <Button onClick={confirm} disabled={!name}>{tr('Rename')}</Button>
+                </Modal.Footer>
+            </Modal>;
+        } else if (dialog?.type === 'delete') {
+            return <Modal show={true} onHide={close}>
+                <Modal.Header closeLabel={tr('Close')} closeButton>
+                    <Modal.Title>{tr('Delete show')}</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    {tr(
+                        'Delete "{name}"? This cannot be undone. The MIDI files stay in the archive.',
+                        {name: show.name},
+                    )}
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button variant={'secondary'} onClick={close}>{tr('Cancel')}</Button>
+                    <Button variant={'danger'} autoFocus={true} onClick={() => this.deleteShow(show)}>
+                        {tr('Delete')}
+                    </Button>
+                </Modal.Footer>
+            </Modal>;
+        } else {
+            return undefined;
+        }
+    }
+
+    // --- Shows ---
+
+    private onShows(shows: Show[]) {
+        const wanted = this.coilPlays ? this.coilState.showID : lastShowID;
+        const showID = shows.some(({id}) => id === wanted) ? wanted : shows[0]?.id;
+        lastShowID = showID;
+        this.setState({shows, showID});
+    }
+
+    private openShow(showID: string | undefined, shows: Show[] = this.state.shows) {
+        this.stop();
+        this.save();
+        lastShowID = showID;
+        this.setState({cursor: 0, selectedID: undefined, showID, shows});
+    }
+
+    private addShow(show: Show) {
+        this.openShow(show.id, [...this.state.shows, show]);
+        processIPC.send(CHANNELS.save, show);
+    }
+
+    private createShow() {
+        const names = new Set(this.state.shows.map(({name}) => name));
+        let count = 1;
+        while (names.has(tr('Show {number}', {number: count}))) {
+            ++count;
+        }
+        this.addShow({
+            id: newID(),
+            name: tr('Show {number}', {number: count}),
+            tracks: [{blocks: [], id: newID()}],
+            version: 1,
+        });
+    }
+
+    private deleteShow(show: Show) {
+        const shows = this.state.shows.filter((other) => other !== show);
+        // Otherwise it would be stored again
+        this.unsaved = undefined;
+        histories.delete(show.id);
+        this.openShow(shows[0]?.id, shows);
+        this.setState({dialog: undefined});
+        processIPC.send(CHANNELS.delete, show.id);
+    }
+
+    // --- Editing ---
+
+    /** Changes the current show. The key tells which changes belong together when undoing, see ShowHistory. */
+    private commit(show: Show, key?: string, maxPause?: number) {
+        this.history.add(this.show, key, maxPause);
+        this.replaceShow(show);
+    }
+
+    private replaceShow(show: Show) {
+        this.setState(({shows}) => ({shows: shows.map((other) => other.id === show.id ? show : other)}));
+        this.preview?.setShow(show);
+        this.unsaved = show;
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(() => this.save(), SAVE_DELAY_MS);
+        if (this.coilPlays && !this.coilTimer) {
+            this.coilTimer = setTimeout(() => this.sendToCoil(), COIL_UPDATE_MS);
+        }
+    }
+
+    private sendToCoil() {
+        this.coilTimer = undefined;
+        if (this.show) {
+            processIPC.send(CHANNELS.changed, this.show);
+        }
+    }
+
+    private save() {
+        clearTimeout(this.saveTimer);
+        if (this.unsaved) {
+            processIPC.send(CHANNELS.save, this.unsaved);
+            this.unsaved = undefined;
+        }
+    }
+
+    private changeBlocks(blocks: ShowBlock[], key?: string, maxPause?: number) {
+        const show = this.show;
+        this.commit({...show, tracks: [{...show.tracks[0], blocks}, ...show.tracks.slice(1)]}, key, maxPause);
+    }
+
+    private undo() {
+        if (this.history.canUndo) {
+            this.replaceShow(this.history.undo(this.show));
+        }
+    }
+
+    private redo() {
+        if (this.history.canRedo) {
+            this.replaceShow(this.history.redo(this.show));
+        }
+    }
+
+    // New blocks go to the playhead, which then moves behind them: adding several puts them one after the other
+    private add(block: ShowBlock) {
+        const blocks = insertBlock(this.blocks, block, this.position);
+        this.changeBlocks(blocks);
+        this.setState({dialog: undefined, selectedID: block.id, unreadable: undefined});
+        if (this.state.playback === 'stopped') {
+            this.setState({cursor: blockEnd(blocks.find(({id}) => id === block.id))});
+        }
+    }
+
+    // What is set with the sliders right now is a good start, unless the coil would do nothing
+    private getDefaults() {
+        const {sliders} = this.state;
+        return {
+            id: newID(),
+            ontime: sliders?.ontimeAbs || Math.round(this.maxOntime / 4),
+            start: 0,
+            volume: sliders?.volumeFraction || 1,
+        };
+    }
+
+    private addNormalBlock() {
+        const {sliders} = this.state;
+        const bursts = sliders?.burstOntime > 0 && sliders.burstOfftime > 0;
+        this.add({
+            ...this.getDefaults(),
+            bps: sliders?.bps ?? 100,
+            burstOff: bursts ? sliders.burstOfftime : 0,
+            burstOn: bursts ? sliders.burstOntime : 0,
+            duration: DEFAULT_BLOCK_SECONDS,
+            type: 'normal',
+        });
+    }
+
+    // The length known to the archive is wrong for files that change their tempo, so the file itself is needed
+    private addMidiBlock(filename: string) {
+        const song = this.songs.get(filename);
+        if (song) {
+            this.insertWhenLoaded = undefined;
+            const duration = Math.max(1, roundTime(song.duration));
+            this.add({...this.getDefaults(), duration, fileDuration: duration, filename, offset: 0, type: 'midi'});
+        } else if (this.insertWhenLoaded !== filename) {
+            this.insertWhenLoaded = filename;
+            this.setState({dialog: undefined});
+            this.requestSong(filename);
+        } else {
+            this.insertWhenLoaded = undefined;
+            this.setState({unreadable: filename});
+        }
+    }
+
+    private split() {
+        const block = this.selected;
+        if (canSplit(block, this.position)) {
+            const selectedID = newID();
+            this.changeBlocks(splitBlock(this.blocks, block.id, this.position, selectedID));
+            this.setState({selectedID});
+        }
+    }
+
+    private duplicate() {
+        const block = this.selected;
+        if (block) {
+            const copy = {...block, id: newID()};
+            this.changeBlocks(insertBlock(this.blocks, copy, blockEnd(block)));
+            this.setState({selectedID: copy.id});
+        }
+    }
+
+    private remove() {
+        if (this.selected) {
+            this.changeBlocks(this.blocks.filter((block) => block !== this.selected));
+            this.setState({selectedID: undefined});
+        }
+    }
+
+    private zoom(factor: number) {
+        this.setState(({scale}) => ({scale: Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor))}));
+    }
+
+    private fit() {
+        const length = showLength(this.show);
+        const scale = this.timelineRef.current.prepareFit(length);
+        this.setState({scale: length > 0 ? Math.max(MIN_SCALE, Math.min(100, scale)) : 40});
+    }
+
+    // --- Playing ---
+
+    private isMissing(filename: string) {
+        return this.state.library !== undefined && !this.state.library.some((entry) => entry.filename === filename);
+    }
+
+    private requestSongs() {
+        for (const block of this.blocks) {
+            if (
+                block.type === 'midi' && this.state.library &&
+                !this.requestedSongs.has(block.filename) && !this.isMissing(block.filename)
+            ) {
+                this.requestSong(block.filename);
+            }
+        }
+    }
+
+    private requestSong(filename: string) {
+        this.requestedSongs.add(filename);
+        processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.requestPreviewFile, filename);
+    }
+
+    private togglePlay() {
+        if (this.blocks.length === 0) {
+            return;
+        }
+        const {cursor, playback} = this.state;
+        const position = cursor >= showLength(this.show) ? 0 : cursor;
+        if (this.coilPlays) {
+            processIPC.send(playback === 'playing' ? CHANNELS.pause : CHANNELS.resume, undefined);
+        } else if (this.state.outputToCoil) {
+            processIPC.send(CHANNELS.start, {coils: [this.props.coil], position, show: this.show});
+        } else if (playback === 'playing') {
+            this.preview.pause();
+        } else {
+            if (!this.preview) {
+                this.preview = new ShowPlayer(
+                    this.show, [new ShowPreviewOutput(() => this.maxOntime)], (filename) => this.songs.get(filename),
+                );
+                this.preview.onChange = () => this.onPreviewState();
+            }
+            this.preview.play(playback === 'paused' ? undefined : position);
+        }
+    }
+
+    private stop() {
+        if (this.coilPlays) {
+            processIPC.send(CHANNELS.stop, undefined);
+        }
+        this.endPreview();
+        // The coil tells by itself when it has stopped
+        this.setState({cursor: 0, playback: this.coilPlays ? this.state.playback : 'stopped'});
+    }
+
+    private endPreview() {
+        const preview = this.preview;
+        this.preview = undefined;
+        preview?.stop();
+    }
+
+    private seek(time: number) {
+        if (this.coilPlays) {
+            processIPC.send(CHANNELS.seek, time);
+            this.coilState = {...this.coilState, position: time};
+            this.coilStateTime = performance.now();
+        } else {
+            this.preview?.seek(time);
+        }
+        this.setState({cursor: time});
+    }
+
+    private onPreviewState() {
+        const {preview} = this;
+        if (!preview) {
+            return;
+        }
+        if (preview.state === 'stopped') {
+            this.preview = undefined;
+        }
+        this.setState({cursor: preview.position, playback: preview.state});
+    }
+
+    private onCoilState(state: ShowPlayerState) {
+        const played = this.coilPlays;
+        this.coilState = state;
+        this.coilStateTime = performance.now();
+        if (this.coilPlays) {
+            this.endPreview();
+            if (!played || this.state.playback !== state.state) {
+                // It may have been started before this panel was opened
+                this.setState({outputToCoil: true, playback: state.state});
+            }
+        } else if (played) {
+            this.setState({cursor: 0, playback: 'stopped'});
+        }
+    }
+
+    // While playing this runs with every frame of the screen, without rendering the panel
+    private showPosition = () => {
+        cancelAnimationFrame(this.animation);
+        const playing = this.state.playback === 'playing';
+        const position = this.position;
+        this.timelineRef.current?.setPosition(position, playing);
+        if (this.timeRef.current) {
+            this.timeRef.current.textContent = formatTime(position, 1);
+        }
+        if (playing) {
+            this.animation = requestAnimationFrame(this.showPosition);
+        }
+    }
+
+    private readonly onKeyDown = (ev: KeyboardEvent) => {
+        const target = document.activeElement as HTMLElement | null;
+        const typing = target instanceof HTMLInputElement ?
+            target.type !== 'range' :
+            ['TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
+        if (typing || this.state.dialog || ev.defaultPrevented || !this.show) {
+            return;
+        }
+        const control = ev.ctrlKey || ev.metaKey;
+        const key = ev.key.toLowerCase();
+        const action = (() => {
+            if (control) {
+                return {
+                    d: () => this.duplicate(),
+                    y: () => this.redo(),
+                    z: () => ev.shiftKey ? this.redo() : this.undo(),
+                }[key];
+            } else {
+                return {
+                    ' ': () => this.togglePlay(),
+                    'backspace': () => this.remove(),
+                    'delete': () => this.remove(),
+                    'home': () => this.seek(0),
+                    's': () => this.split(),
+                }[key];
+            }
+        })();
+        if (action) {
+            ev.preventDefault();
+            action();
+        }
+    }
+}

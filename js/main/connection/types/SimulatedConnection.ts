@@ -1,4 +1,5 @@
 import {CoilID, FEATURE_PROTOCOL_VERSION, LAST_SUPPORTED_PROTOCOL} from "../../../common/constants";
+import {SynthType} from "../../../common/MediaTypes";
 import {SimulatedConnectionOptions} from "../../../common/SingleConnectionOptions";
 import {ipcs} from "../../ipc/IPCProvider";
 import {ISidConnection} from "../../sid/ISidConnection";
@@ -73,32 +74,8 @@ export class SimulatedConnection extends UD3Connection {
     // sendTelnet - so intercepting them here is enough to react like a real coil would, without
     // needing to simulate the actual binary UD3 protocol.
     public async sendTelnet(data: Buffer): Promise<void> {
-        switch (data.toString().trim()) {
-            case 'bus on':
-                this.busActive = true;
-                break;
-            case 'bus off':
-                this.busActive = false;
-                this.transientActive = false;
-                break;
-            case 'tr start':
-                this.transientActive = this.busActive;
-                break;
-            case 'tr stop':
-                this.transientActive = false;
-                break;
-            case 'kill set':
-                this.killBitSet = true;
-                this.busActive = false;
-                this.transientActive = false;
-                break;
-            case 'kill reset':
-                this.killBitSet = false;
-                break;
-            default:
-                // Everything else has no simulated hardware behind it to react to - silently
-                // accepted, same as a real coil just applying a setting without talking back.
-                break;
+        for (const line of data.toString().split('\r')) {
+            this.runCommand(line.trim());
         }
         this.pushState();
     }
@@ -142,7 +119,42 @@ export class SimulatedConnection extends UD3Connection {
         return this.name;
     }
 
-    protected async setSynthImpl(): Promise<void> {
+    protected async setSynthImpl(type: SynthType): Promise<void> {
+        // As on the UD3: playing MIDI ends normal operation
+        if (type !== SynthType.NONE && this.transientActive) {
+            this.transientActive = false;
+            this.pushState();
+        }
+    }
+
+    private runCommand(command: string) {
+        switch (command) {
+            case 'bus on':
+                this.busActive = true;
+                break;
+            case 'bus off':
+                this.busActive = false;
+                this.transientActive = false;
+                break;
+            case 'tr start':
+                this.transientActive = this.busActive;
+                break;
+            case 'tr stop':
+                this.transientActive = false;
+                break;
+            case 'kill set':
+                this.killBitSet = true;
+                this.busActive = false;
+                this.transientActive = false;
+                break;
+            case 'kill reset':
+                this.killBitSet = false;
+                break;
+            default:
+                // Everything else has no simulated hardware behind it to react to - silently
+                // accepted, same as a real coil just applying a setting without talking back.
+                break;
+        }
     }
 
     private pushState() {

@@ -3,6 +3,36 @@ import {UD3_MAX_VOLUME} from "../media/mixer/MixerState";
 import {getOptionalUD3Connection} from "./connection";
 import {TerminalHandle} from "./types/UD3Connection";
 
+export interface CoilSettings {
+    ontime: number;
+    bps: number;
+    burstOntime: number;
+    burstOfftime: number;
+    volumeFraction: number;
+}
+
+/** The commands for changing these settings, in the order in which they are given. */
+export function settingCommands(settings: Partial<CoilSettings>): string[] {
+    return Object.entries(settings).map(([name, value]) => {
+        switch (name as keyof CoilSettings) {
+            case 'ontime':
+                // One decimal place: the relative slider already produces fractional microseconds
+                // (ontimeAbs * relative / 100) and rounding them away here is what limited the ontime to
+                // whole microsecond steps. Firmware with a fractional "pw" parameter uses the decimal,
+                // older firmware parses the value as an integer and ignores it.
+                return 'set pw ' + value.toFixed(1);
+            case 'bps':
+                return 'set pwd ' + Math.floor(1000000 / value).toFixed(0);
+            case 'burstOntime':
+                return 'set bon ' + value.toFixed(0);
+            case 'burstOfftime':
+                return 'set boff ' + value.toFixed(0);
+            case 'volumeFraction':
+                return 'set vol ' + (value * UD3_MAX_VOLUME).toFixed(0);
+        }
+    });
+}
+
 export class CommandInterface {
     private readonly coil: CoilID;
 
@@ -39,29 +69,23 @@ export class CommandInterface {
     }
 
     public async setOntime(ontime: number) {
-        // One decimal place: the relative slider already produces fractional microseconds
-        // (ontimeAbs * relative / 100) and rounding them away here is what limited the ontime to
-        // whole microsecond steps. Firmware with a fractional "pw" parameter uses the decimal,
-        // older firmware parses the value as an integer and ignores it.
-        await this.setParam('pw', ontime.toFixed(1));
+        await this.sendSettings({ontime});
     }
 
     public async setBurstOntime(ontime: number) {
-        await this.setParam('bon', ontime.toFixed(0));
+        await this.sendSettings({burstOntime: ontime});
     }
 
     public async setBurstOfftime(offtime: number) {
-        await this.setParam('boff', offtime.toFixed(0));
+        await this.sendSettings({burstOfftime: offtime});
     }
 
     public async setBPS(bps: number) {
-        const pwd = Math.floor(1000000 / bps);
-        await this.setParam('pwd', pwd.toFixed(0));
+        await this.sendSettings({bps});
     }
 
     public async setVolumeFraction(volumeFraction: number) {
-        const coilVolume = volumeFraction * UD3_MAX_VOLUME;
-        await this.setParam('vol', coilVolume.toFixed(0));
+        await this.sendSettings({volumeFraction});
     }
 
     public async setParam(param: string, value: string) {
@@ -79,5 +103,9 @@ export class CommandInterface {
         } catch (x) {
             console.log("Error while sending: ", x);
         }
+    }
+
+    private async sendSettings(settings: Partial<CoilSettings>) {
+        await this.sendCommand(settingCommands(settings).join('\r') + '\r');
     }
 }

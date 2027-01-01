@@ -1,0 +1,145 @@
+import {CoilID} from "./constants";
+
+interface ShowBlockBase {
+    id: string;
+    // Both in seconds
+    start: number;
+    duration: number;
+    // In µs. Blocks with MIDI files treat it as the limit that no note exceeds.
+    ontime: number;
+    // 0 to 1
+    volume: number;
+}
+
+/** Normal operation: the interrupter runs with fixed values, as with the sliders and "TR start". */
+export interface NormalBlock extends ShowBlockBase {
+    type: 'normal';
+    bps: number;
+    // In ms. There are only bursts if both are above 0.
+    burstOn: number;
+    burstOff: number;
+}
+
+export interface MidiBlock extends ShowBlockBase {
+    type: 'midi';
+    // Name in the MIDI archive
+    filename: string;
+    // Where in the file the block starts, in seconds
+    offset: number;
+    fileDuration: number;
+}
+
+export type ShowBlock = NormalBlock | MidiBlock;
+
+/**
+ * Everything one coil does. A coil can either run normally or play MIDI, so the blocks of a track never overlap.
+ * They are sorted by their start.
+ */
+export interface ShowTrack {
+    id: string;
+    blocks: ShowBlock[];
+}
+
+export interface Show {
+    version: 1;
+    id: string;
+    name: string;
+    // One for each coil. For now the editor only creates and shows the first one.
+    tracks: ShowTrack[];
+}
+
+export type ShowPlaybackState = 'stopped' | 'playing' | 'paused';
+
+export interface ShowPlayerState {
+    showID?: string;
+    state: ShowPlaybackState;
+    position: number;
+}
+
+export interface ShowStartRequest {
+    show: Show;
+    position: number;
+    // The coil of each track
+    coils: CoilID[];
+}
+
+export const MAX_BURST_MS = 1000;
+export const MIN_BPS = 20;
+export const MIN_BLOCK_SECONDS = 0.1;
+
+// Times are kept in whole milliseconds, so that blocks next to each other really touch
+export function roundTime(seconds: number): number {
+    return Math.round(seconds * 1000) / 1000;
+}
+
+export function blockEnd(block: ShowBlock): number {
+    return roundTime(block.start + block.duration);
+}
+
+export function showLength(show: Show): number {
+    return Math.max(0, ...show.tracks.map((track) => Math.max(0, ...track.blocks.map(blockEnd))));
+}
+
+export function newID(): string {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+export function hasBursts(block: NormalBlock): boolean {
+    return block.burstOn > 0 && block.burstOff > 0;
+}
+
+function numberIn(value: unknown, min: number, max: number, fallback: number): number {
+    return typeof value === 'number' && isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+}
+
+function readBlock(raw: any): ShowBlock | undefined {
+    const base = {
+        duration: roundTime(numberIn(raw?.duration, MIN_BLOCK_SECONDS, 86400, 1)),
+        id: typeof raw?.id === 'string' ? raw.id : newID(),
+        ontime: numberIn(raw?.ontime, 0, 10000, 0),
+        start: roundTime(numberIn(raw?.start, 0, 86400, 0)),
+        volume: numberIn(raw?.volume, 0, 1, 1),
+    };
+    if (raw?.type === 'normal') {
+        return {
+            ...base,
+            bps: numberIn(raw.bps, MIN_BPS, 10000, MIN_BPS),
+            burstOff: numberIn(raw.burstOff, 0, MAX_BURST_MS, 0),
+            burstOn: numberIn(raw.burstOn, 0, MAX_BURST_MS, 0),
+            type: 'normal',
+        };
+    } else if (raw?.type === 'midi' && typeof raw.filename === 'string') {
+        return {
+            ...base,
+            fileDuration: numberIn(raw.fileDuration, 0, 86400, base.duration),
+            filename: raw.filename,
+            offset: numberIn(raw.offset, 0, 86400, 0),
+            type: 'midi',
+        };
+    } else {
+        return undefined;
+    }
+}
+
+/** Reads a show from a file, which may have been edited by hand: afterward all values are within their limits. */
+export function readShow(raw: any, id: string): Show {
+    const rawTracks: any[] = Array.isArray(raw?.tracks) ? raw.tracks : [];
+    const tracks = rawTracks.map((track): ShowTrack => {
+        const blocks = (Array.isArray(track?.blocks) ? track.blocks : [])
+            .map(readBlock)
+            .filter((block: ShowBlock | undefined) => block !== undefined)
+            .sort((a: ShowBlock, b: ShowBlock) => a.start - b.start);
+        let end = 0;
+        for (const block of blocks) {
+            block.start = Math.max(block.start, end);
+            end = blockEnd(block);
+        }
+        return {blocks, id: typeof track?.id === 'string' ? track.id : newID()};
+    });
+    return {
+        id,
+        name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name : id,
+        tracks: tracks.length > 0 ? tracks : [{blocks: [], id: newID()}],
+        version: 1,
+    };
+}

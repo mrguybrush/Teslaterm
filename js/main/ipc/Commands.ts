@@ -11,6 +11,7 @@ import {FirmwareFiletype, handleBootloaderFileDrop} from "../connection/state/Bo
 import {getCoilCommands} from "../connection/connection";
 import {getFlightRecorder} from "../connection/flightrecorder/FlightRecorder";
 import {mainWindow} from "../main_electron";
+import {forgetCoilConfig, stopShow} from "../media/ShowPlayback";
 import {TemporaryIPC} from "./TemporaryIPC";
 import {MainIPC} from "./IPCProvider";
 
@@ -43,15 +44,30 @@ export class CommandIPC {
         );
         processIPC.onAsync(
             channels.commands.setBusState,
-            (enable) => enable ? commands.busOn() : commands.busOff(),
+            async (enable) => {
+                if (enable) {
+                    await commands.busOn();
+                } else {
+                    const sent = commands.busOff();
+                    stopShow(coil);
+                    await sent;
+                }
+            },
         );
         processIPC.onAsync(
             channels.commands.setKillState,
-            (enable) => enable ? commands.setKill() : commands.resetKill(),
+            async (enable) => {
+                // The show must not switch anything on again afterward, but stopping it must not delay this either
+                const sent = enable ? commands.setKill() : commands.resetKill();
+                stopShow(coil);
+                await sent;
+            },
         );
         processIPC.onAsync(
             channels.commands.setTRState,
             (enable) => {
+                // Whoever switches by hand wants to take over
+                stopShow(coil);
                 // Recording is started and stopped by hand from the Video tab; TR only tells the
                 // recorder whether the coil is busy, which is what holds off the idle timeout.
                 getFlightRecorder(coil).setTransientActive(enable);
@@ -62,6 +78,7 @@ export class CommandIPC {
             for (const [key, value] of parms) {
                 await commands.setParam(key, value);
             }
+            forgetCoilConfig(coil);
         });
     }
 

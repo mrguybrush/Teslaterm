@@ -6,6 +6,7 @@ import {
     MidiSimplifyAlgorithm,
 } from "./MidiPlaylistTypes";
 import {MixerLayer, VolumeKey, VolumeUpdate} from "./MixerTypes";
+import {Show, ShowStartRequest} from "./ShowTypes";
 import {MultiConnectionOptions, SingleConnectionOptions} from './SingleConnectionOptions';
 import {AutonomousPreset} from "./UIConfig";
 import {CoilID, coilSuffix} from "./constants";
@@ -96,6 +97,18 @@ export const IPC_CONSTANTS_TO_MAIN = {
         stopMedia: makeKey<undefined>('stop-media'),
     },
     midiMessage: makeKey<Uint8Array>('midi-message'),
+    show: {
+        // The show was edited. Only matters if it is playing on a coil; for storing it there is "save".
+        changed: makeKey<Show>('show-changed'),
+        delete: makeKey<string>('show-delete'),
+        pause: makeKey<undefined>('show-pause'),
+        requestShows: makeKey<undefined>('show-request-list'),
+        resume: makeKey<undefined>('show-resume'),
+        save: makeKey<Show>('show-save'),
+        seek: makeKey<number>('show-seek'),
+        start: makeKey<ShowStartRequest>('show-start'),
+        stop: makeKey<undefined>('show-stop'),
+    },
     requestFullSync: makeKey<undefined>('request-full-sync'),
     script: {
         confirmOrDeny: makeKey<ConfirmReply>('script-confirm'),
@@ -107,6 +120,7 @@ export const IPC_CONSTANTS_TO_MAIN = {
     setAutonomousPresets: makeKey<AutonomousPreset[]>('setAutonomousPresets'),
     setDarkMode: makeKey<boolean>('setDarkMode'),
     setLanguage: makeKey<Language>('setLanguage'),
+    setMidiInputEnabled: makeKey<boolean>('setMidiInputEnabled'),
     setScopeBackgroundColor: makeKey<string>('setScopeBackgroundColor'),
     setScopeGridColor: makeKey<string>('setScopeGridColor'),
     setScopeLineWidth: makeKey<number>('setScopeLineWidth'),

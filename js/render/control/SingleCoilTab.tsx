@@ -3,6 +3,7 @@ import {
     BarChartSteps,
     Bug,
     CameraVideo,
+    Film,
     GridFill,
     MusicNoteList,
     Sliders2Vertical,
@@ -11,7 +12,13 @@ import {
 } from "react-bootstrap-icons";
 import {CoilID} from "../../common/constants";
 import {TextKey, tr} from "../../common/i18n";
-import {ConnectionStatus, IUD3State} from "../../common/IPCConstantsToRenderer";
+import {
+    ConnectionStatus,
+    getToRenderIPCPerCoil,
+    IPC_CONSTANTS_TO_RENDERER,
+    ISliderState,
+    IUD3State,
+} from "../../common/IPCConstantsToRenderer";
 import {TTConfig} from "../../common/TTConfig";
 import {SyncedUIConfig} from "../../common/UIConfig";
 import {TTComponent} from "../TTComponent";
@@ -23,6 +30,7 @@ import {MenuBar} from "./menu/Menu";
 import {VideoPanel} from "../flightrecord/VideoPanel";
 import {MidiPlaylistPanel} from "./MidiPlaylistPanel";
 import {PianoPanel} from "./PianoPanel";
+import {ShowPanel} from "./show/ShowPanel";
 import {FrequencyScopePanel} from "./scope/FrequencyScopePanel";
 import {Oscilloscope} from "./scope/Oscilloscope";
 import {Sliders} from "./sliders/Sliders";
@@ -54,6 +62,7 @@ export interface SingleCoilTabProps {
 enum Tool {
     terminal,
     midi_playlist,
+    show,
     equalizer,
     video,
     piano,
@@ -65,6 +74,7 @@ enum Tool {
 const TOOLS: Array<DockTool<Tool> & { name: TextKey }> = [
     {key: Tool.terminal, name: 'Terminal', icon: <TerminalIcon/>},
     {key: Tool.midi_playlist, name: 'MIDI Playlist', icon: <MusicNoteList/>},
+    {key: Tool.show, name: 'Show', icon: <Film/>},
     {key: Tool.piano, name: 'Piano', icon: <GridFill/>},
     {key: Tool.equalizer, name: 'Equalizer', icon: <Sliders2Vertical/>},
     {key: Tool.video, name: 'Flight Session', icon: <CameraVideo/>},
@@ -77,22 +87,39 @@ interface SingleCoilTabState {
     tool: Tool;
     dockSize: DockSize;
     pianoActive: boolean;
+    showActive: boolean;
 }
 
 export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTabState> {
+    private sliders?: ISliderState;
+
     constructor(props) {
         super(props);
-        this.state = {dockSize: 'normal', pianoActive: false, tool: Tool.terminal};
+        this.state = {dockSize: 'normal', pianoActive: false, showActive: false, tool: Tool.terminal};
+    }
+
+    public componentDidMount() {
+        this.addIPCListener(
+            getToRenderIPCPerCoil(this.props.coil).sliders.syncSettings, (sliders) => this.sliders = sliders,
+        );
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.playerState, ({state}) => {
+            const showActive = state !== 'stopped';
+            if (showActive !== this.state.showActive) {
+                this.setState({showActive});
+            }
+        });
     }
 
     public render() {
         const {coil, config, connectionStatus, level, ud3State} = this.props;
-        const {dockSize, pianoActive} = this.state;
+        const {dockSize, pianoActive, showActive} = this.state;
         const phase = getCoilPhase(connectionStatus, ud3State);
         // Nothing counts as open while the tools are folded away, so panels neither draw nor keep
         // listening for keys that are not meant for them.
         const openTool = dockSize === 'closed' ? undefined : this.state.tool;
         const disabled = !this.props.allowInteraction;
+        // Shows are made for a single coil so far
+        const tools = TOOLS.filter((tool) => tool.key !== Tool.show || level === 'combined');
         return (
             <div className={'fx-coil'}>
                 <MenuBar
@@ -108,7 +135,6 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                 <div className={'fx-body'}>
                     <Sliders
                         disabled={disabled}
-                        enableMIDI={config.advancedOptions.enableMIDIInput}
                         phase={phase}
                         level={{level, coil, ud3State}}
                     />
@@ -117,9 +143,10 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                             <Oscilloscope coil={coil} voltagePhases={config.voltagePhases}/>
                         </div>
                         <ToolDock
-                            tools={TOOLS.map((tool) => ({
+                            tools={tools.map((tool) => ({
                                 ...tool,
-                                active: tool.key === Tool.piano && pianoActive,
+                                active: (tool.key === Tool.piano && pianoActive) ||
+                                    (tool.key === Tool.show && showActive),
                                 name: tr(tool.name),
                             }))}
                             selected={this.state.tool}
@@ -131,11 +158,17 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                         >
                             <Terminal disabled={disabled} coil={coil} visible={openTool === Tool.terminal}/>
                             {openTool === Tool.midi_playlist && <MidiPlaylistPanel disabled={disabled}/>}
+                            {openTool === Tool.show && <ShowPanel
+                                coil={coil}
+                                disabled={disabled}
+                                getSliders={() => this.sliders}
+                            />}
                             {openTool === Tool.equalizer && <EqualizerPanel coil={coil}/>}
                             {openTool === Tool.video && <VideoPanel config={config} coil={coil}/>}
                             <PianoPanel
                                 coil={coil}
                                 multicoil={level === 'single-coil'}
+                                midiEnabled={config.advancedOptions.enableMIDIInput}
                                 disabled={disabled}
                                 active={pianoActive}
                                 setActive={(newActive) => this.setState({pianoActive: newActive})}

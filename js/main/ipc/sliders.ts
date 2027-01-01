@@ -1,7 +1,7 @@
 import {CoilID} from "../../common/constants";
 import {getToMainIPCPerCoil, IPC_CONSTANTS_TO_MAIN, IPCToMainKey} from "../../common/IPCConstantsToMain";
 import {getToRenderIPCPerCoil} from "../../common/IPCConstantsToRenderer";
-import {CommandInterface} from "../connection/commands";
+import {CoilSettings, CommandInterface} from "../connection/commands";
 import {
     forEachCoilAsync,
     getCoilCommands,
@@ -70,6 +70,7 @@ export class SlidersIPC {
     private readonly commands: CommandInterface;
     private multicoil: boolean;
     private readonly delayedCommands = new Map<string, () => any>();
+    private ontimeHandler?: (ontime: number) => any;
 
     constructor(processIPC: TemporaryIPC, coil: CoilID) {
         this.reinitState(false);
@@ -92,6 +93,14 @@ export class SlidersIPC {
         this.delayedCommands.clear();
     }
 
+    public get maxOntime() {
+        return this.state.maxOntime;
+    }
+
+    public get maxBPS() {
+        return this.state.maxBPS;
+    }
+
     public get bps() {
         return this.state.bps;
     }
@@ -108,15 +117,36 @@ export class SlidersIPC {
         return this.state.burstOfftime;
     }
 
+    /** All settings as they are now, without the relative ontime. */
+    public getSettings(): CoilSettings {
+        const {bps, burstOfftime, burstOntime, ontimeAbs, ontimeFine, volumeFraction} = this.state;
+        return {bps, burstOfftime, burstOntime, ontime: ontimeAbs + ontimeFine / 10, volumeFraction};
+    }
+
+    /** Makes the sliders show other values. Sending those to the coil is up to the caller. */
+    public showSettings({ontime, ...others}: CoilSettings) {
+        const tenths = Math.round(ontime * 10);
+        Object.assign(this.state, others, {ontimeAbs: Math.floor(tenths / 10), ontimeFine: tenths % 10});
+        this.sendSliderSync();
+    }
+
+    /**
+     * While set, a changed ontime goes to this function instead of the coil. Needed while the value the UD3 has to
+     * get for an ontime is not that ontime, see common/MidiOntime.
+     */
+    public setOntimeHandler(handler: ((ontime: number) => any) | undefined) {
+        this.ontimeHandler = handler;
+    }
+
     public async setAbsoluteOntime(val: number) {
         this.state.ontimeAbs = val;
-        await this.commands.setOntime(this.state.ontime);
+        await this.sendOntime();
         this.sendSliderSync();
     }
 
     public async setFineOntime(val: number) {
         this.state.ontimeFine = val;
-        await this.commands.setOntime(this.state.ontime);
+        await this.sendOntime();
         this.sendSliderSync();
     }
 
@@ -161,7 +191,7 @@ export class SlidersIPC {
         // The UD3 also adjusts the ontime if it exceeds the new maximum, but with relative ontime we may want to
         // decrease to a lower level than the UD3 did
         if (oldOntime !== this.state.ontime) {
-            await this.commands.setOntime(this.state.ontime);
+            await this.sendOntime();
         }
     }
 
@@ -181,7 +211,15 @@ export class SlidersIPC {
     }
 
     public scheduleOntimeUpdate() {
-        this.delayedCommands.set('ontimeUpdate', () => this.commands.setOntime(this.state.ontime));
+        this.delayedCommands.set('ontimeUpdate', () => this.sendOntime());
+    }
+
+    private async sendOntime() {
+        if (this.ontimeHandler) {
+            this.ontimeHandler(this.state.ontime);
+        } else {
+            await this.commands.setOntime(this.state.ontime);
+        }
     }
 
     private addDelayedListener(key: IPCToMainKey<number>, run: (value: number) => any) {
