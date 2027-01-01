@@ -11,4 +11,5 @@ export const EXAMPLE_SHOWS: Array<{ file: string, title: TextKey }> = [
     {file: "UFO Landing", title: 'UFO landing'},
     {file: "Arcade", title: 'Arcade'},
     {file: "Alarm and Steam Train", title: 'Alarm and steam train'},
+    {file: "Die Feder und der Funke", title: 'The feather and the spark'},
 ];
