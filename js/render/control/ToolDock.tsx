@@ -18,10 +18,16 @@ export interface ToolDockProps<Key> {
     size: DockSize;
     select: (key: Key) => any;
     setSize: (size: DockSize) => any;
+    // Puts a tool directly before or after another one
+    move: (key: Key, target: Key, after: boolean) => any;
+    // Shown at the end of the tabs
+    extra?: React.ReactNode;
     children: React.ReactNode;
 }
 
 interface ToolDockState {
+    // Tab that is being moved
+    moving?: string | number;
     // Share of the space below the top bar
     fraction: number;
 }
@@ -30,6 +36,8 @@ const STORAGE_KEY = 'flux-dock-fraction';
 const DEFAULT_FRACTION = .44;
 const MIN_FRACTION = .2;
 const MAX_FRACTION = .82;
+// Moving the mouse less than this is still a click on the tab
+const MOVE_FROM_PX = 6;
 
 function clampFraction(value: number) {
     return Math.max(MIN_FRACTION, Math.min(MAX_FRACTION, value));
@@ -45,6 +53,8 @@ export class ToolDock<Key extends string | number> extends React.Component<ToolD
     private readonly dockRef = React.createRef<HTMLDivElement>();
     // Between the pointer and the top of the tools, so that they don't jump when grabbed
     private grabOffset = 0;
+    private readonly tabRefs = new Map<Key, HTMLButtonElement>();
+    private pressed?: { key: Key, x: number };
 
     public constructor(props: ToolDockProps<Key>) {
         super(props);
@@ -81,12 +91,24 @@ export class ToolDock<Key extends string | number> extends React.Component<ToolD
                 ref={this.dockRef}
                 style={{height, marginTop: size === 'full' ? 0 : undefined}}
             >
-                <div className={'fx-dock-tabs'} role={'tablist'}>
+                <div
+                    className={'fx-dock-tabs' + (this.state.moving !== undefined ? ' moving' : '')}
+                    role={'tablist'}
+                    onPointerMove={(ev) => this.onTabMove(ev)}
+                    onPointerUp={() => this.endTabMove()}
+                    onLostPointerCapture={() => this.endTabMove()}
+                >
                     {tools.map((tool) => <button
                         type={'button'}
                         role={'tab'}
                         key={tool.key}
-                        className={'fx-dock-tab'}
+                        ref={(el) => el ? this.tabRefs.set(tool.key, el) : this.tabRefs.delete(tool.key)}
+                        className={'fx-dock-tab' + (tool.key === this.state.moving ? ' moved' : '')}
+                        onPointerDown={(ev) => {
+                            if (ev.button === 0) {
+                                this.pressed = {key: tool.key, x: ev.clientX};
+                            }
+                        }}
                         aria-label={tool.name}
                         title={tool.name}
                         aria-selected={size !== 'closed' && tool.key === selected}
@@ -96,6 +118,7 @@ export class ToolDock<Key extends string | number> extends React.Component<ToolD
                         {tool.active && <i className={'fx-lamp live'}/>}
                     </button>)}
                     <div className={'fx-top-spacer'}/>
+                    {this.props.extra}
                     {size !== 'closed' && <button
                         type={'button'}
                         className={'fx-icon-btn'}
@@ -116,6 +139,46 @@ export class ToolDock<Key extends string | number> extends React.Component<ToolD
                 </div>
             </div>
         </>;
+    }
+
+    private onTabMove(ev: React.PointerEvent<HTMLDivElement>) {
+        if (!this.pressed || !(ev.buttons & 1)) {
+            this.pressed = undefined;
+            return;
+        }
+        const {key, x} = this.pressed;
+        if (this.state.moving === undefined) {
+            if (Math.abs(ev.clientX - x) < MOVE_FROM_PX) {
+                return;
+            }
+            // Not the tab itself, it loses the pointer when its place in the document changes. This also keeps the end
+            // of the movement from being a click on the tab.
+            ev.currentTarget.setPointerCapture(ev.pointerId);
+            this.setState({moving: key});
+        }
+        const keys = this.props.tools.map((tool) => tool.key);
+        const own = keys.indexOf(key);
+        const center = (i: number) => {
+            const rect = this.tabRefs.get(keys[i]).getBoundingClientRect();
+            return rect.left + rect.width / 2;
+        };
+        let target = own;
+        while (target + 1 < keys.length && ev.clientX > center(target + 1)) {
+            ++target;
+        }
+        while (target <= own && target > 0 && ev.clientX < center(target - 1)) {
+            --target;
+        }
+        if (target !== own) {
+            this.props.move(key, keys[target], target > own);
+        }
+    }
+
+    private endTabMove() {
+        this.pressed = undefined;
+        if (this.state.moving !== undefined) {
+            this.setState({moving: undefined});
+        }
     }
 
     private onGrab(ev: React.PointerEvent<HTMLDivElement>) {

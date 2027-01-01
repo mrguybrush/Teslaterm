@@ -54,6 +54,9 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
 - **Mitte oben** ist das Scope. Ein Klick auf einen Kanal blendet seine Kurve aus, die Pause-Taste friert das Bild ein.
 - **Mitte unten** sind die Werkzeuge (Terminal, MIDI-Playlist, Show, Piano, Equalizer, Flightsession, Frequenz,
   GDT, Debug). Die Höhe wird am Griff gezogen, Doppelklick setzt sie zurück.
+- Die **Tabs** der Werkzeuge lassen sich mit der Maus in eine andere Reihenfolge ziehen.
+- Die kleinen Pfeile am Rand der **linken, rechten und oberen Leiste** blenden diese aus und wieder ein. Ist die linke weg,
+  steht KILL neben den Tabs. Zusammen mit **Ganze Höhe nutzen** füllt der Tab das ganze Fenster.
 - Im **Piano** ist zunächst alles nur am PC zu hören. Erst der Schalter **Ausgabe auf Spule** schickt Noten an die
   Spule, auch die eines MIDI-Keyboards. Er ist nach jedem Verbinden wieder aus.
 - Unter **Show** legst du Shows auf einer Timeline an: Blöcke mit Normalbetrieb (Ontime, Frequenz, Lautstärke,

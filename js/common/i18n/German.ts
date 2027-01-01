@@ -331,6 +331,12 @@ export const GERMAN = {
     // Tool tabs
     'Show tools': 'Werkzeuge einblenden',
     'Hide tools': 'Werkzeuge ausblenden',
+    'Hide the left bar': 'Linke Leiste ausblenden',
+    'Hide the right bar': 'Rechte Leiste ausblenden',
+    'Hide the top bar': 'Obere Leiste ausblenden',
+    'Show the left bar': 'Linke Leiste einblenden',
+    'Show the right bar': 'Rechte Leiste einblenden',
+    'Show the top bar': 'Obere Leiste einblenden',
     'Show the scope again': 'Oszilloskop wieder zeigen',
     'Use the whole height': 'Ganze Höhe nutzen',
     'Height of the tools': 'Höhe der Werkzeuge',

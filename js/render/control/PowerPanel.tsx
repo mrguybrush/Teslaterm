@@ -22,6 +22,31 @@ interface PowerPanelState {
     discharging: boolean;
 }
 
+function sendKill(level: TabControlLevel, kill: boolean) {
+    const channel = level.level === 'central-control' ?
+        IPC_CONSTANTS_TO_MAIN.commands.setAllKillState :
+        getToMainIPCPerCoil(level.coil).commands.setKillState;
+    processIPC.send(channel, kill);
+}
+
+/** Also shown on its own while the panel is folded away. */
+export function KillButton(props: { level: TabControlLevel, disabled: boolean, onKill?: () => any }) {
+    return <button
+        type={'button'}
+        className={'fx-kill'}
+        title={props.level.level === 'central-control' ?
+            tr('Stops every connected coil. F9 or Pause does the same from anywhere.') :
+            tr('Stops this coil. F9 or Pause stops every connected coil from anywhere.')}
+        onClick={() => {
+            props.onKill?.();
+            sendKill(props.level, true);
+        }}
+        disabled={props.disabled}
+    >
+        {tr('KILL')} <span className={'fx-kbd'}>F9</span>
+    </button>;
+}
+
 /** State of the coil and everything that switches power, always in the same place on screen. */
 export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
     constructor(props: PowerPanelProps) {
@@ -41,21 +66,15 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
                 </div>
             </div>
             {isCentral ? this.renderCentralSwitches() : this.renderSwitches()}
-            <button
-                type={'button'}
-                className={'fx-kill'}
-                title={isCentral ?
-                    tr('Stops every connected coil. F9 or Pause does the same from anywhere.') :
-                    tr('Stops this coil. F9 or Pause stops every connected coil from anywhere.')}
-                onClick={() => this.setKill(true)}
+            <KillButton
+                level={this.props.level}
                 disabled={disabled}
-            >
-                {tr('KILL')} <span className={'fx-kbd'}>F9</span>
-            </button>
+                onKill={() => this.setState({discharging: false})}
+            />
             <div className={'fx-power-foot'}>
                 <Button
                     variant={phase.key === 'killed' ? 'primary' : 'secondary'}
-                    onClick={() => this.setKill(false)}
+                    onClick={() => this.resetKill()}
                     disabled={disabled}
                     style={this.props.onDischarge ? undefined : {gridColumn: '1 / -1'}}
                 >
@@ -144,12 +163,9 @@ export class PowerPanel extends TTComponent<PowerPanelProps, PowerPanelState> {
         processIPC.send(this.commands.setTRState, on);
     }
 
-    private setKill(kill: boolean) {
+    private resetKill() {
         this.setState({discharging: false});
-        const channel = this.props.level.level === 'central-control' ?
-            IPC_CONSTANTS_TO_MAIN.commands.setAllKillState :
-            getToMainIPCPerCoil(this.props.level.coil).commands.setKillState;
-        processIPC.send(channel, kill);
+        sendKill(this.props.level, false);
     }
 
     private askBusOn() {

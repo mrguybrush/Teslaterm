@@ -306,3 +306,31 @@
     .fx-params { gap: 11px; }
     .fx-meters > .tt-gauge { min-height: 74px; }
 }
+
+/* --- Bars that can be folded away, with a strip in place of the gap beside them --- */
+.fx-coil.foldable { --rail-w: 336px; --meters-w: 148px; display: flex; flex-direction: column; }
+.foldable > .fx-top { flex: 0 0 auto; padding-bottom: 0; min-height: 52px; }
+.foldable > .fx-body {
+    flex: 1 1 0;
+    grid-template-columns: var(--rail-w) 14px minmax(0, 1fr) 14px var(--meters-w);
+    gap: 0;
+}
+.fx-fold { flex: none; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-3); }
+.fx-fold.top { height: 14px; }
+.fx-fold > span { display: grid; place-items: center; border-radius: 5px; font-size: 10px; }
+.fx-fold.left > span, .fx-fold.right > span { width: 10px; height: 52px; }
+.fx-fold.top > span { width: 52px; height: 10px; }
+.fx-fold > span { background: var(--raise); color: var(--ink-2); }
+.fx-fold:hover > span { background: var(--raise-2); color: var(--copper); }
+.fx-fold[aria-expanded=false] > span { background: var(--raise-2); color: var(--ink-2); }
+.fx-fold[aria-expanded=false]:hover > span { color: var(--copper); }
+.fx-fold:focus-visible { outline-offset: -2px; }
+.no-top > .fx-top, .no-left .fx-rail, .no-right .fx-meters { display: none; }
+.no-left > .fx-body { grid-template-columns: 14px minmax(0, 1fr) 14px var(--meters-w); padding-left: 0; }
+.no-right > .fx-body { grid-template-columns: var(--rail-w) 14px minmax(0, 1fr) 14px; padding-right: 0; }
+.no-left.no-right > .fx-body { grid-template-columns: 14px minmax(0, 1fr) 14px; }
+@media (max-width: 1279px) { .fx-coil.foldable { --rail-w: 300px; --meters-w: 118px; } }
+
+.fx-dock-tabs .fx-kill { position: sticky; right: 0; flex: none; width: auto; min-height: 34px; padding: 0 12px; border-radius: var(--r-s); font-size: 17px; }
+.fx-dock-tabs.moving, .fx-dock-tabs.moving * { cursor: grabbing; }
+.fx-dock-tab.moved { background: var(--copper-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--copper); }
