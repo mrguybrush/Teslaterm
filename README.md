@@ -56,7 +56,9 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
   Spule, auch die eines MIDI-Keyboards. Er ist nach jedem Verbinden wieder aus.
 - Unter **Show** legst du Shows auf einer Timeline an: Blöcke mit Normalbetrieb (Ontime, Frequenz, Lautstärke,
   Burst) und MIDI-Dateien. Ohne den Schalter **Ausgabe auf Spule** läuft nur die Vorschau am PC. Bei MIDI begrenzt
-  **Maximale Ontime** die Stärke pro Block, ohne `max_tr_pw` zu ändern. Die Shows liegen im Ordner `shows`.
+  **Maximale Ontime** die Stärke pro Block, ohne `max_tr_pw` zu ändern. Mit **Aufnehmen** spielst du
+  nach vier Schlägen Einzählen selbst etwas ein, es landet als Block am Abspielkopf. Der Regler
+  **Leistung** links skaliert die Ontime der ganzen Spur. Die Shows liegen im Ordner `shows`.
 - Der **MIDI-Eingang** wird beim Verbinden oder im Piano gewählt. Um die Geräte aufzulisten, belegt Flux ab dem Start
   alle MIDI-Anschlüsse des PCs. Externe Interrupter, die über denselben PC laufen, kann das stören.
 - **Rechts** sind die Rundanzeigen, die Marke am Rand zeigt den Höchstwert.
