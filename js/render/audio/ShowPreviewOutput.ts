@@ -10,6 +10,12 @@ export class ShowPreviewOutput implements ShowOutput {
     // Velocity of each sounding note, from 0 to 1
     private readonly notes = new Map<string, number>();
 
+    // Per channel: how far the pitch is bent and how far it can be, both in semitones
+    private readonly bend = new Map<number, number>();
+    private readonly bendRange = new Map<number, number>();
+    // Channels whose range is being set, which takes several controller messages
+    private readonly rangeSelected = new Set<number>();
+
     constructor(getMaxOntime: () => number) {
         this.getMaxOntime = getMaxOntime;
         this.synth.prewarm();
@@ -40,6 +46,18 @@ export class ShowPreviewOutput implements ShowOutput {
         if (kind === 0x9 && velocity > 0) {
             this.notes.set(key, velocity / 127);
             this.synth.noteOn(key, note, this.getLevel() * velocity / 127);
+            this.applyBend(status & 0xf, key);
+        } else if (kind === 0xe) {
+            const channel = status & 0xf;
+            const value = ((velocity << 7) | note) - 8192;
+            this.bend.set(channel, value / 8192 * (this.bendRange.get(channel) ?? 2));
+            for (const sounding of this.notes.keys()) {
+                if (sounding.startsWith(`${channel}-`)) {
+                    this.applyBend(channel, sounding);
+                }
+            }
+        } else if (kind === 0xb) {
+            this.controller(status & 0xf, note, velocity);
         } else if (kind === 0x8 || kind === 0x9) {
             this.notes.delete(key);
             this.synth.noteOff(key);
@@ -50,7 +68,28 @@ export class ShowPreviewOutput implements ShowOutput {
 
     public stop() {
         this.notes.clear();
+        this.bend.clear();
         this.synth.stopAll();
+    }
+
+    // Only what sets the range of the pitch bend: registered parameter 0
+    private controller(channel: number, controller: number, value: number) {
+        if (controller === 101 || controller === 100) {
+            if (value === 0) {
+                this.rangeSelected.add(channel);
+            } else {
+                this.rangeSelected.delete(channel);
+            }
+        } else if (controller === 6 && this.rangeSelected.has(channel)) {
+            this.bendRange.set(channel, value);
+        }
+    }
+
+    private applyBend(channel: number, key: string) {
+        const bend = this.bend.get(channel);
+        if (bend !== undefined) {
+            this.synth.setNoteFrequency(key, Number(key.split('-')[1]) + bend);
+        }
     }
 
     // Twice the ontime is louder, but by far not twice as loud

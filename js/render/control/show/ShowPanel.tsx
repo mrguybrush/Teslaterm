@@ -344,8 +344,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     <Button onClick={() => this.createShow()}><PlusLg/> {tr('New show')}</Button>
                     <Button
                         variant={'secondary'}
-                        onClick={() => processIPC.send(CHANNELS.loadExample, undefined)}
+                        onClick={() => processIPC.send(CHANNELS.loadExample, 'normal')}
                     ><Stars/> {tr('Example show')}</Button>
+                    <Button variant={'secondary'} onClick={() => processIPC.send(CHANNELS.loadExample, 'mono')}>
+                        <Stars/> {tr('Example show (monophonic)')}
+                    </Button>
+                    <Button variant={'secondary'} onClick={() => processIPC.send(CHANNELS.loadExample, 'ghost')}>
+                        <Stars/> {tr('Ghost show')}
+                    </Button>
                     <Button
                         variant={'secondary'}
                         onClick={() => processIPC.send(CHANNELS.importFile, undefined)}
@@ -547,8 +553,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                             <BoxArrowUp/> {tr('Export show...')}
                         </Dropdown.Item>
                         <Dropdown.Divider/>
-                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, undefined)}>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, 'normal')}>
                             <Stars/> {tr('Example show')}
+                        </Dropdown.Item>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, 'mono')}>
+                            <Stars/> {tr('Example show (monophonic)')}
+                        </Dropdown.Item>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, 'ghost')}>
+                            <Stars/> {tr('Ghost show')}
                         </Dropdown.Item>
                     </Dropdown.Menu>
                 </Dropdown>

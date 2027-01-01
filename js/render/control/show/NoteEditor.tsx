@@ -145,6 +145,10 @@ export class NoteEditor extends React.Component<NoteEditorProps, NoteEditorState
         this.player = new ShowPlayer(
             this.previewShow(song.duration), [new ShowPreviewOutput(() => this.props.maxOntime)], () => this.song,
         );
+    }
+
+    public componentDidMount() {
+        // Not in the constructor: React may unmount and mount again, and unmounting removes it
         this.player.onChange = () => {
             const {position, state} = this.player;
             if (state !== 'playing') {
@@ -152,9 +156,6 @@ export class NoteEditor extends React.Component<NoteEditorProps, NoteEditorState
             }
             this.setState({playing: state === 'playing'});
         };
-    }
-
-    public componentDidMount() {
         window.addEventListener('keydown', this.onKeyDown);
         const element = this.scrollRef.current;
         element.addEventListener('wheel', this.onWheel, {passive: false});

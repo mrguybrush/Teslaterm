@@ -10,6 +10,8 @@ export const pianoSettings = {
     bpm: new Remembered<number>('flux-piano-bpm', numberWithin(20, 300, 120)),
     layout: new Remembered<'en' | 'de'>('flux-piano-layout', (stored) => stored === 'en' ? 'en' : 'de'),
     transpose: new Remembered<number>('flux-piano-transpose', numberWithin(-24, 24, 0)),
+    // MIDI note. Keys below it are the ones with the recorded rhythm; 0: all of them.
+    split: new Remembered<number>('flux-piano-split', numberWithin(0, 127, 0)),
     // Whether the notes of a MIDI keyboard are as loud as they are struck
     velocity: new Remembered<boolean>('flux-piano-velocity', flag(true)),
 };

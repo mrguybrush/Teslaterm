@@ -114,7 +114,7 @@ export const IPC_CONSTANTS_TO_MAIN = {
         // Both ask for the file
         exportFile: makeKey<Show>('show-export-file'),
         importFile: makeKey<undefined>('show-import-file'),
-        loadExample: makeKey<undefined>('show-load-example'),
+        loadExample: makeKey<'normal' | 'mono' | 'ghost'>('show-load-example'),
         pause: makeKey<undefined>('show-pause'),
         requestShows: makeKey<undefined>('show-request-list'),
         resume: makeKey<undefined>('show-resume'),

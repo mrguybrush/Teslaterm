@@ -440,6 +440,13 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Ghost show': 'Geister-Show',
+    'Example show (monophonic)': 'Beispiel-Show (monophon)',
+    'Keys below it tap and play the rhythm, from it upwards they play normally': 'Tasten darunter tippen und spielen den Rhythmus, ab ihr wird normal gespielt',
+    'Split': 'Split',
+    'Off|split': 'Aus',
+    'Press a key...': 'Taste drücken …',
+    'Learn': 'Anlernen',
     'Lower tracks': 'Spuren niedriger',
     'Taller tracks': 'Spuren höher',
     'Record MIDI (R)': 'MIDI aufnehmen (R)',

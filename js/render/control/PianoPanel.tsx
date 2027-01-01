@@ -232,6 +232,8 @@ type PianoModule = 'play' | 'record' | 'loop' | 'auto';
 interface PianoPanelState {
     module: PianoModule;
     soundOpen?: boolean;
+    // The next key played becomes the split point
+    learningSplit?: boolean;
     pressedBaseNotes: Set<number>;
     layout: KeyboardLayout;
     transpose: number;
@@ -729,6 +731,11 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
 
     // Notes from an external MIDI keyboard, see PianoMidiInput.
     private readonly onExternalNote = (note: number, on: boolean, velocity?: number): boolean => {
+        // Also if the note would go straight to the coil otherwise. It is not played then.
+        if (on && this.state.learningSplit) {
+            this.setSplit(note);
+            return true;
+        }
         if (!on && this.state.pressedBaseNotes.has(note)) {
             this.release(note);
             return true;
@@ -759,6 +766,10 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
     }
 
     private press(baseNote: number, velocity?: number) {
+        if (this.state.learningSplit) {
+            this.setSplit(baseNote);
+            return;
+        }
         if (this.interactionBlocked() || this.state.pressedBaseNotes.has(baseNote)) {
             return;
         }
@@ -768,7 +779,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         // Any key can tap in the rhythm while recording a beat - only the timing (including how
         // long it's held) is kept, so the pitch played here is discarded and reapplied to whatever
         // note is held during playback.
-        if (this.state.recordingBeat) {
+        if (this.state.recordingBeat && this.isRhythmKey(baseNote)) {
             this.tapBeat(true);
         }
         const note = clampNote(baseNote + this.state.transpose);
@@ -790,7 +801,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
             this.startArpeggio(baseNote, note);
             return;
         }
-        if (this.state.beatRecordEnabled) {
+        if (this.state.beatRecordEnabled && this.isRhythmKey(baseNote)) {
             this.soundModeFor.set(baseNote, 'beat');
             this.startBeatRun(baseNote, note);
             return;
@@ -811,11 +822,54 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         this.soundingNoteFor.set(baseNote, note);
     }
 
+    private isRhythmKey(baseNote: number) {
+        const split = pianoSettings.split.value;
+        return split === 0 || baseNote < split;
+    }
+
+    private setSplit(note: number) {
+        pianoSettings.split.set(note);
+        this.setState({learningSplit: false});
+        this.forceUpdate();
+    }
+
+    private renderSplit() {
+        const split = pianoSettings.split.value;
+        return <label
+            className={'d-flex flex-wrap align-items-center gap-2 mb-0'}
+            title={tr('Keys below it tap and play the rhythm, from it upwards they play normally')}
+        >
+            <span>{tr('Split')}</span>
+            <Form.Select
+                size={'sm'}
+                style={{width: 'auto'}}
+                value={split}
+                onChange={(ev) => {
+                    this.setSplit(Number(ev.target.value));
+                    // Otherwise the keys would go to the list instead of the piano
+                    ev.target.blur();
+                }}
+            >
+                <option value={0}>{tr('Off|split')}</option>
+                {Array.from({length: 88}, (_, i) => i + 21).map((note) =>
+                    <option key={note} value={note}>{noteName(note)}</option>)}
+            </Form.Select>
+            <button
+                type={'button'}
+                className={'btn btn-sm ' + (this.state.learningSplit ? 'btn-primary' : 'btn-secondary')}
+                onClick={(ev) => {
+                    ev.currentTarget.blur();
+                    this.setState((s) => ({learningSplit: !s.learningSplit}));
+                }}
+            >{this.state.learningSplit ? tr('Press a key...') : tr('Learn')}</button>
+        </label>;
+    }
+
     private release(baseNote: number) {
         if (!this.state.pressedBaseNotes.has(baseNote)) {
             return;
         }
-        if (this.state.recordingBeat) {
+        if (this.state.recordingBeat && this.isRhythmKey(baseNote)) {
             this.tapBeat(false);
         }
         this.setState((s) => {
@@ -1862,7 +1916,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     />
                     <p>{tr('Repeats a tapped rhythm while a key is held')}</p>
                 </div>
-                {this.state.beatRecordEnabled && <div className={'fx-tool-group'}>
+                {this.state.beatRecordEnabled && <div className={'fx-tool-group flex-wrap'}>
                     <RecordButton active={this.state.recordingBeat} onClick={() => this.toggleBeatRecording()}>
                         {this.state.recordingBeat ? tr('Stop') : tr('Record Beat')}
                     </RecordButton>
@@ -1873,6 +1927,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                     >
                         {tr('Tap')}
                     </button>}
+                    {this.renderSplit()}
                 </div>}
             </div>
             <div className={'fx-module-row'}>

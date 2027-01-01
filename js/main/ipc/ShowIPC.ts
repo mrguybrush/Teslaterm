@@ -23,7 +23,11 @@ import {
 } from "../media/ShowPlayback";
 import {ipcs, MainIPC} from "./IPCProvider";
 
-const EXAMPLE_SHOW = path.join(__dirname, "../../../examples/Auld Lang Spark.flux");
+const EXAMPLES = {
+    ghost: "Ghost Hour",
+    mono: "Auld Lang Spark (monophon)",
+    normal: "Auld Lang Spark",
+};
 
 export class ShowIPC {
     private readonly processIPC: MainIPC;
@@ -40,7 +44,9 @@ export class ShowIPC {
         processIPC.on(channels.save, (show) => this.tryFileAccess(() => saveShow(show)));
         processIPC.onAsync(channels.exportFile, (show) => this.exportFile(show));
         processIPC.onAsync(channels.importFile, () => this.importFile());
-        processIPC.on(channels.loadExample, () => this.importText(fs.readFileSync(EXAMPLE_SHOW, "utf-8")));
+        processIPC.on(channels.loadExample, (which) => this.importText(
+            fs.readFileSync(path.join(__dirname, `../../../examples/${EXAMPLES[which]}.flux`), "utf-8"),
+        ));
         processIPC.on(channels.delete, (id) => this.tryFileAccess(() => deleteShow(id)));
         processIPC.on(channels.changed, (show) => updateRunningShow(show));
         processIPC.onAsync(channels.start, (request) => startShow(request));

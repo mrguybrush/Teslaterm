@@ -102,6 +102,7 @@ export class CoilShowOutput implements ShowOutput {
     private midiReadyTime = 0;
     private waitingMidi: number[][] = [];
     private readonly soundingNotes = new Map<number, number[]>();
+    private readonly bentChannels = new Set<number>();
 
     constructor(coil: CoilID, limits: Omit<MidiOntimeLimits, 'maxOntime'>) {
         this.coil = coil;
@@ -289,6 +290,8 @@ export class CoilShowOutput implements ShowOutput {
             this.soundingNotes.set(key, data);
         } else if (kind === 0x8 || kind === 0x9) {
             this.soundingNotes.delete(key);
+        } else if (kind === 0xe) {
+            this.bentChannels.add(data[0] & 0xf);
         }
         getFlightRecorder(this.coil).notifyActivity();
         const adjusted = applyEq(getEqState(this.coil), data);
@@ -303,6 +306,11 @@ export class CoilShowOutput implements ShowOutput {
             for (const [status, note] of [...this.soundingNotes.values()]) {
                 this.sendMidi([0x80 | (status & 0xf), note, 0]);
             }
+            // Otherwise whatever comes next would be out of tune
+            for (const channel of [...this.bentChannels]) {
+                this.sendMidi([0xe0 | channel, 0, 0x40]);
+            }
+            this.bentChannels.clear();
             this.sendMidi([...kill_msg]);
         }
         this.soundingNotes.clear();
