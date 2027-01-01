@@ -1,16 +1,16 @@
-// The crack of the air, which is over long before the spark is
-const CRACK_SECONDS = .00035;
-const CRACK_LEVEL = .7;
+// The crack of the air, which makes most of the bright hiss. Matched to a recording of a real coil, like the rest.
+const CRACK_SECONDS = .00145;
+const CRACK_LEVEL = 2;
 // Ringing of the spark itself, this is what makes it sound like metal
 const RING_HZ = 2300;
-const RING_SECONDS = .0006;
-const RING_LEVEL = .65;
+const RING_SECONDS = .0015;
+const RING_LEVEL = .055;
 // The air is pushed away at once and then flows back
-const RETURN_LEVEL = .25;
+const RETURN_LEVEL = .21;
 // No spark is like the one before
-const VARIATION = .3;
+const VARIATION = .015;
 // After a strong spark there is less energy left for the next one. That growls an octave below the tone.
-const EVERY_SECOND = .3;
+const EVERY_SECOND = .09;
 const LOOP_SECONDS = 1.3;
 
 /**
@@ -40,7 +40,7 @@ export class SparkSound {
     public strike(frequency: number) {
         const strength = (1 + VARIATION * (Math.random() - .5)) * (this.weak ? 1 - EVERY_SECOND : 1);
         this.weak = !this.weak;
-        const bodySeconds = Math.min(.0012, .26 / frequency);
+        const bodySeconds = Math.min(.00107, .04 / frequency);
         // At high tones the cracks would merge into a hiss
         const clarity = Math.min(1, 350 / frequency);
         this.crackFade = Math.exp(-1 / (CRACK_SECONDS * Math.sqrt(clarity) * this.rate));
@@ -48,7 +48,7 @@ export class SparkSound {
         this.backflowFade = Math.exp(-1 / (3 * bodySeconds * this.rate));
         this.body += strength * (1 + RETURN_LEVEL);
         this.backflow += strength * RETURN_LEVEL;
-        this.crack = CRACK_LEVEL * clarity * strength * (.6 + .8 * Math.random());
+        this.crack = CRACK_LEVEL * Math.sqrt(clarity) * strength;
         this.ring = RING_LEVEL * Math.sqrt(clarity) * strength;
         this.ringPhase = 0;
     }

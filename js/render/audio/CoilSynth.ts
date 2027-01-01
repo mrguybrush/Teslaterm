@@ -7,8 +7,8 @@ import {makeSparkTone} from "./SparkSound";
 // A singing Tesla coil makes one spark per cycle of the tone. Rows of calculated sparks come much closer to that than
 // any oscillator or sampled instrument. Shared between the MIDI playlist's local preview, the shows and the piano.
 const NOTE_LEVEL = .5;
-const DRIVE = 4;
-const MASTER_LEVEL = .16;
+const DRIVE = 6;
+const MASTER_LEVEL = .24;
 
 interface ActiveNote {
     // At which the source plays at its normal speed
@@ -152,26 +152,25 @@ export class CoilSynth {
         const shaper = this.audioContext.createWaveShaper();
         shaper.curve = CoilSynth.makeDistortionCurve();
         shaper.oversample = '4x';
-        // Small speakers can not do anything with what is below, it would only use up their range
-        const lowCut = this.audioContext.createBiquadFilter();
-        lowCut.type = 'highpass';
-        lowCut.frequency.value = 40;
-        const depth = this.audioContext.createBiquadFilter();
-        depth.type = 'lowshelf';
-        depth.frequency.value = 220;
-        depth.gain.value = 4;
-        // Where the ear finds sounds hard
-        const bite = this.audioContext.createBiquadFilter();
-        bite.type = 'peaking';
-        bite.frequency.value = 2200;
-        bite.Q.value = .8;
-        bite.gain.value = 6;
+        // Filters which make it sound like a recording of a real coil: hardly any bass, most of it high up
+        const filter = (type: BiquadFilterType, frequency: number, q: number, gain: number = 0) => {
+            const node = this.audioContext.createBiquadFilter();
+            node.type = type;
+            node.frequency.value = frequency;
+            node.Q.value = q;
+            node.gain.value = gain;
+            return node;
+        };
+        const filters = [
+            filter('highpass', 196, 0),
+            filter('highpass', 196, 0),
+            filter('peaking', 2000, 1.4, 5.4),
+            filter('peaking', 3570, 2, 1),
+            filter('lowpass', 7000, 0),
+        ];
         const master = this.audioContext.createGain();
         master.gain.value = MASTER_LEVEL;
-        shaper.connect(lowCut);
-        lowCut.connect(depth);
-        depth.connect(bite);
-        bite.connect(master);
+        ([shaper, ...filters, master] as AudioNode[]).reduce((from, to) => from.connect(to));
         master.connect(this.audioContext.destination);
         this.noteBus = shaper;
     }
