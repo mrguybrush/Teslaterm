@@ -1,4 +1,5 @@
 import React from "react";
+import {EXAMPLE_SHOWS} from "../../../common/ExampleShows";
 import ReactDOM from "react-dom";
 import {Button, Dropdown, Form, Modal} from "react-bootstrap";
 import {
@@ -344,14 +345,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     <Button onClick={() => this.createShow()}><PlusLg/> {tr('New show')}</Button>
                     <Button
                         variant={'secondary'}
-                        onClick={() => processIPC.send(CHANNELS.loadExample, 'normal')}
+                        onClick={() => processIPC.send(CHANNELS.loadExample, EXAMPLE_SHOWS[0].file)}
                     ><Stars/> {tr('Example show')}</Button>
-                    <Button variant={'secondary'} onClick={() => processIPC.send(CHANNELS.loadExample, 'mono')}>
-                        <Stars/> {tr('Example show (monophonic)')}
-                    </Button>
-                    <Button variant={'secondary'} onClick={() => processIPC.send(CHANNELS.loadExample, 'ghost')}>
-                        <Stars/> {tr('Ghost show')}
-                    </Button>
                     <Button
                         variant={'secondary'}
                         onClick={() => processIPC.send(CHANNELS.importFile, undefined)}
@@ -545,7 +540,11 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         title={tr('Import and export')}
                         aria-label={tr('Import and export')}
                     ><ThreeDots/></Dropdown.Toggle>
-                    <Dropdown.Menu popperConfig={{strategy: 'fixed'}} renderOnMount={true}>
+                    <Dropdown.Menu
+                        popperConfig={{strategy: 'fixed'}}
+                        renderOnMount={true}
+                        style={{maxHeight: '60vh', overflowY: 'auto'}}
+                    >
                         <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.importFile, undefined)}>
                             <BoxArrowInDown/> {tr('Import show...')}
                         </Dropdown.Item>
@@ -553,15 +552,13 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                             <BoxArrowUp/> {tr('Export show...')}
                         </Dropdown.Item>
                         <Dropdown.Divider/>
-                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, 'normal')}>
-                            <Stars/> {tr('Example show')}
-                        </Dropdown.Item>
-                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, 'mono')}>
-                            <Stars/> {tr('Example show (monophonic)')}
-                        </Dropdown.Item>
-                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.loadExample, 'ghost')}>
-                            <Stars/> {tr('Ghost show')}
-                        </Dropdown.Item>
+                        {EXAMPLE_SHOWS.map(({file, title}) => <Dropdown.Item
+                            key={file}
+                            as={Button}
+                            onClick={() => processIPC.send(CHANNELS.loadExample, file)}
+                        >
+                            <Stars/> {tr(title)}
+                        </Dropdown.Item>)}
                     </Dropdown.Menu>
                 </Dropdown>
             </div>

@@ -440,6 +440,12 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Thunderstorm': 'Gewitter',
+    'Heartbeat': 'Herzschlag',
+    'Rocket launch': 'Raketenstart',
+    'UFO landing': 'UFO-Landung',
+    'Arcade': 'Spielhalle',
+    'Alarm and steam train': 'Alarm und Dampflok',
     'Ghost show': 'Geister-Show',
     'Example show (monophonic)': 'Beispiel-Show (monophon)',
     'Keys below it tap and play the rhythm, from it upwards they play normally': 'Tasten darunter tippen und spielen den Rhythmus, ab ihr wird normal gespielt',
