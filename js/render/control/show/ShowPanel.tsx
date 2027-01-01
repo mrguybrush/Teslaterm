@@ -1,11 +1,13 @@
 import React from "react";
 import {Button, Dropdown, Form, Modal} from "react-bootstrap";
 import {
+    ArrowBarRight,
     ArrowClockwise,
     ArrowCounterclockwise,
     ArrowsAngleExpand,
     BoxArrowInDown,
     BoxArrowUp,
+    Files,
     LightningCharge,
     MusicNoteBeamed,
     PauseFill,
@@ -44,12 +46,22 @@ import {CoilSynth} from "../../audio/CoilSynth";
 import {ShowPreviewOutput} from "../../audio/ShowPreviewOutput";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
+import {Remembered} from "../../ui/Remembered";
 import {PianoMidiRecorder} from "../PianoMidiRecorder";
 import {NoteCapture} from "../PianoPanel";
 import {SimpleSlider} from "../sliders/SimpleSlider";
 import {MidiPicker} from "./MidiPicker";
 import {RecordBar, RecordSettings} from "./RecordBar";
-import {canSplit, changeBlock, insertBlock, moveBlock, ShowHistory, splitBlock} from "./ShowEditing";
+import {
+    canSplit,
+    changeBlock,
+    duplicateBlocks,
+    insertBlock,
+    moveBlocks,
+    rippleMove,
+    ShowHistory,
+    splitBlock,
+} from "./ShowEditing";
 import {curveName, formatTime, songName} from "./ShowFormat";
 import {ShowInspector} from "./ShowInspector";
 import {ShowTimeline} from "./ShowTimeline";
@@ -69,7 +81,7 @@ interface ShowPanelState {
     // Not known until the main process has sent them
     shows?: Show[];
     showID?: string;
-    selectedID?: string;
+    selectedIDs: string[];
     library?: MidiLibraryEntry[];
     sliders?: ISliderState;
     scale: number;
@@ -93,6 +105,8 @@ interface ShowPanelState {
 let lastShowID: string | undefined;
 let lastLine: CurveParameter | undefined = 'ontime';
 let lastRecordSettings: RecordSettings = {bpm: 120, metronome: true};
+// Whether moving a block also moves everything to the right of it
+const ripple = new Remembered('flux-show-ripple', (stored) => stored === true);
 const histories = new Map<string, ShowHistory>();
 
 const SAVE_DELAY_MS = 400;
@@ -127,7 +141,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         super(props);
         this.state = {
             cursor: 0, line: lastLine, outputToCoil: false, playback: 'stopped', recordBarOpen: false,
-            recordSettings: lastRecordSettings, recording: false, scale: 40, sliders: props.getSliders(),
+            recordSettings: lastRecordSettings, recording: false, scale: 40, selectedIDs: [],
+            sliders: props.getSliders(),
         };
     }
 
@@ -238,7 +253,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     <ShowTimeline
                         ref={this.timelineRef}
                         blocks={this.blocks}
-                        selectedID={this.state.selectedID}
+                        selectedIDs={this.state.selectedIDs}
+                        ripple={ripple.value}
                         scale={this.state.scale}
                         maxOntime={this.maxOntime}
                         maxBPS={this.maxBPS}
@@ -246,7 +262,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         power={this.power}
                         getSong={(filename) => this.songs.get(filename)}
                         isMissing={(filename) => this.isMissing(filename)}
-                        select={(selectedID) => this.setState({selectedID})}
+                        select={(selectedIDs) => this.setState({selectedIDs})}
                         seek={(time) => this.seek(roundTime(time))}
                         change={(blocks, key) => this.changeBlocks(blocks, key, Infinity)}
                         zoom={(factor) => this.zoom(factor)}
@@ -289,8 +305,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         return this.show?.tracks[0].power ?? 1;
     }
 
+    private get selection(): ShowBlock[] {
+        return this.blocks.filter(({id}) => this.state.selectedIDs.includes(id));
+    }
+
+    // Only if it is the only one
     private get selected(): ShowBlock | undefined {
-        return this.blocks.find(({id}) => id === this.state.selectedID);
+        const selection = this.selection;
+        return selection.length === 1 ? selection[0] : undefined;
     }
 
     private get history(): ShowHistory {
@@ -368,6 +390,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     tr('Undo (Ctrl+Z)'), <ArrowCounterclockwise/>, () => this.undo(), !this.history.canUndo,
                 )}
                 {this.button(tr('Redo (Ctrl+Y)'), <ArrowClockwise/>, () => this.redo(), !this.history.canRedo)}
+                <button
+                    type={'button'}
+                    className={'fx-icon-btn small fx-show-ripple'}
+                    title={tr('Ripple move (R): moving a block also moves everything to the right of it')}
+                    aria-label={tr('Ripple move')}
+                    aria-pressed={ripple.value}
+                    onClick={() => this.toggleRipple()}
+                ><ArrowBarRight/></button>
             </div>
             <Form.Check
                 type={'switch'}
@@ -448,12 +478,25 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
 
     private renderInspector() {
         const block = this.selected;
-        if (!block) {
+        const count = this.selection.length;
+        if (count > 1) {
+            return <section className={'fx-show-inspector'} aria-label={tr('Selected blocks')}>
+                <div className={'fx-show-inspector-head'}>
+                    <b>{tr('{count} blocks selected', {count})}</b>
+                    <span className={'fx-show-note'}>{tr('Drag one of them to move them together.')}</span>
+                    <div className={'fx-show-group'}>
+                        {this.button(tr('Duplicate (Ctrl+D)'), <Files/>, () => this.duplicate())}
+                        {this.button(tr('Delete blocks (Del)'), <Trash/>, () => this.remove())}
+                    </div>
+                </div>
+            </section>;
+        } else if (!block) {
             return this.blocks.length > 0 && <p className={'fx-show-note'}>
                 {tr('Click a block to change its values. Drag it to move it, drag its edges to change its length.')}
                 {this.state.line && ' ' + tr(
                     'Double-click a block to add a point to its line, drag the point to let the value rise and fall.',
                 )}
+                {' ' + tr('To select several blocks, draw a box around them or click them while holding Ctrl.')}
             </p>;
         }
         return <ShowInspector
@@ -463,7 +506,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             power={this.power}
             maxBPS={this.maxBPS}
             canSplit={canSplit(block, this.position)}
-            move={(start) => this.changeBlocks(moveBlock(this.blocks, block.id, start))}
+            move={(start) => this.changeBlocks(
+                (ripple.value ? rippleMove : moveBlocks)(this.blocks, [block.id], start - block.start),
+            )}
             change={(changes) => this.changeBlocks(
                 changeBlock(this.blocks, block.id, changes), block.id + Object.keys(changes).join(),
             )}
@@ -547,7 +592,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.stop();
         this.save();
         lastShowID = showID;
-        this.setState({cursor: 0, selectedID: undefined, showID, shows});
+        this.setState({cursor: 0, selectedIDs: [], showID, shows});
     }
 
     private addShow(show: Show) {
@@ -638,7 +683,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     private add(block: ShowBlock) {
         const blocks = insertBlock(this.blocks, block, this.position);
         this.changeBlocks(blocks);
-        this.setState({dialog: undefined, selectedID: block.id, unreadable: undefined});
+        this.setState({dialog: undefined, selectedIDs: [block.id], unreadable: undefined});
         if (this.state.playback === 'stopped') {
             this.setState({cursor: blockEnd(blocks.find(({id}) => id === block.id))});
         }
@@ -688,26 +733,31 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     private split() {
         const block = this.selected;
         if (canSplit(block, this.position)) {
-            const selectedID = newID();
-            this.changeBlocks(splitBlock(this.blocks, block.id, this.position, selectedID));
-            this.setState({selectedID});
+            const secondID = newID();
+            this.changeBlocks(splitBlock(this.blocks, block.id, this.position, secondID));
+            this.setState({selectedIDs: [secondID]});
         }
     }
 
     private duplicate() {
-        const block = this.selected;
-        if (block) {
-            const copy = {...block, id: newID()};
-            this.changeBlocks(insertBlock(this.blocks, copy, blockEnd(block)));
-            this.setState({selectedID: copy.id});
+        const copies = this.selection.map((block) => ({...block, id: newID()}));
+        if (copies.length > 0) {
+            this.changeBlocks(duplicateBlocks(this.blocks, copies));
+            this.setState({selectedIDs: copies.map(({id}) => id)});
         }
     }
 
     private remove() {
-        if (this.selected) {
-            this.changeBlocks(this.blocks.filter((block) => block !== this.selected));
-            this.setState({selectedID: undefined});
+        const selection = this.selection;
+        if (selection.length > 0) {
+            this.changeBlocks(this.blocks.filter((block) => !selection.includes(block)));
+            this.setState({selectedIDs: []});
         }
+    }
+
+    private toggleRipple() {
+        ripple.set(!ripple.value);
+        this.forceUpdate();
     }
 
     private zoom(factor: number) {
@@ -889,6 +939,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         const action = (() => {
             if (control) {
                 return {
+                    a: () => this.setState({selectedIDs: this.blocks.map(({id}) => id)}),
                     d: () => this.duplicate(),
                     y: () => this.redo(),
                     z: () => ev.shiftKey ? this.redo() : this.undo(),
@@ -898,7 +949,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                     ' ': () => this.togglePlay(),
                     'backspace': () => this.remove(),
                     'delete': () => this.remove(),
+                    'escape': () => this.setState({selectedIDs: []}),
                     'home': () => this.seek(0),
+                    'r': () => this.toggleRipple(),
                     's': () => this.split(),
                 }[key];
             }

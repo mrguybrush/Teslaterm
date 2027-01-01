@@ -64,6 +64,11 @@ Upload schlägt fehl (`FTPError: 550 can't create the file`).
   **Maximale Ontime** die Stärke pro Block, ohne `max_tr_pw` zu ändern. Mit **Aufnehmen** spielst du
   nach vier Schlägen Einzählen selbst etwas ein, es landet als Block am Abspielkopf. Der Regler
   **Leistung** links skaliert die Ontime der ganzen Spur. Die Shows liegen im Ordner `shows`.
+- Mehrere Blöcke markierst du in der Show mit einem **Auswahlkasten** ab einer leeren Stelle der Spur, mit gedrückter
+  Umschalttaste auch ab einem Block. Strg+Klick nimmt einzelne dazu oder heraus, Strg+A markiert alle, Esc hebt die
+  Auswahl auf. Ziehen, Duplizieren und Löschen gelten dann für alle markierten.
+- Ist **Alles rechts mitverschieben** (Pfeil neben Rückgängig, Taste R) an, rückt beim Verschieben eines Blocks alles
+  rechts davon mit. Ein Rechtsklick auf eine Lücke bietet **Ripple Delete** an: Die Lücke schließt sich.
 - **Gummiband** unter der Leistung wählt, welcher Wert als Linie in den Blöcken liegt. Ziehen an der Linie ändert den
   Wert, ein Doppelklick setzt einen Punkt, Ziehen am Punkt lässt den Wert über die Zeit steigen und fallen. Ein
   Doppelklick auf den Punkt oder Entf löscht ihn wieder.

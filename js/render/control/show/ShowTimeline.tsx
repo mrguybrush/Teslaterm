@@ -1,4 +1,5 @@
 import React from "react";
+import {ArrowBarLeft} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
 import {hasParameter, valueRange, valueToShare, visibleCurve} from "../../../common/ShowCurves";
@@ -11,13 +12,16 @@ import {
     roundTime,
     ShowBlock,
 } from "../../../common/ShowTypes";
+import {ContextMenu} from "./ContextMenu";
 import {CurveLine} from "./CurveLine";
-import {changeBlock, moveBlock, snap, trimStart} from "./ShowEditing";
+import {changeBlock, closeGap, Gap, gapAt, moveBlocks, rippleMove, snap, trimStart} from "./ShowEditing";
 import {curveUnit, formatTime, songName} from "./ShowFormat";
 
 export interface ShowTimelineProps {
     blocks: ShowBlock[];
-    selectedID?: string;
+    selectedIDs: string[];
+    // Moving a block also moves everything to the right of it
+    ripple: boolean;
     // Pixels per second
     scale: number;
     maxOntime: number;
@@ -28,7 +32,7 @@ export interface ShowTimelineProps {
     power: number;
     getSong: (filename: string) => MidiSong | undefined;
     isMissing: (filename: string) => boolean;
-    select: (id: string | undefined) => any;
+    select: (ids: string[]) => any;
     seek: (time: number) => any;
     // All changes with the same key belong to one drag
     change: (blocks: ShowBlock[], key: string) => any;
@@ -39,6 +43,17 @@ export interface ShowTimelineProps {
 interface ShowTimelineState {
     scrollLeft: number;
     width: number;
+    // Drawn with the mouse to select all blocks it touches
+    box?: Box;
+    menu?: { x: number, y: number, gap?: Gap };
+}
+
+// Relative to the track, the first corner is where the drag started
+interface Box {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
 }
 
 type DragPart = 'start' | 'end' | 'all';
@@ -46,6 +61,8 @@ type DragPart = 'start' | 'end' | 'all';
 interface Drag {
     part: DragPart;
     id: string;
+    // All blocks that are moved together
+    ids: string[];
     // The blocks as they were before
     blocks: ShowBlock[];
     key: string;
@@ -90,7 +107,11 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
     private readonly playheadRef = React.createRef<HTMLDivElement>();
     private readonly lines = new Map<string, CurveLine>();
     private drag?: Drag;
+    // What was selected before the box was drawn and stays selected
+    private boxStart?: { x: number, y: number, keep: string[] };
     private dragCount = 0;
+    // While the browser handles a mouse button being pressed, which also moves the focus
+    private pressing = false;
     private position = 0;
     private zoomCenter?: { time: number, x: number };
     private observer?: ResizeObserver;
@@ -168,13 +189,23 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                 >{this.renderLabels()}</div>
                 <div
                     className={'fx-show-track'}
-                    onPointerDown={(ev) => {
-                        if (ev.target === ev.currentTarget) {
-                            this.props.select(undefined);
-                            this.seekTo(ev);
-                        }
+                    onPointerDownCapture={() => {
+                        this.pressing = true;
+                        setTimeout(() => this.pressing = false);
                     }}
+                    onPointerDown={this.startBox}
+                    onPointerMove={this.drawBox}
+                    onPointerUp={this.endBox}
+                    onLostPointerCapture={() => {
+                        this.boxStart = undefined;
+                        this.setState({box: undefined});
+                    }}
+                    onContextMenu={this.openMenu}
                 >
+                    {this.state.menu?.gap && <i className={'fx-show-gap'} style={{
+                        left: this.state.menu.gap.start * scale,
+                        width: (this.state.menu.gap.end - this.state.menu.gap.start) * scale,
+                    }}/>}
                     {
                         // Ordered by ID: otherwise the block being dragged would be taken out of the page and put
                         // back in when it passes another one, which ends the drag
@@ -183,10 +214,45 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                     {blocks.length === 0 && <p className={'fx-show-hint'}>
                         {tr('Insert a block with the buttons above.')}
                     </p>}
+                    {this.renderBox()}
                 </div>
                 <div className={'fx-show-playhead'} ref={this.playheadRef}/>
             </div>
+            {this.renderMenu()}
         </div>;
+    }
+
+    private renderBox() {
+        const {box} = this.state;
+        return box && <i className={'fx-show-box'} style={{
+            height: Math.abs(box.y2 - box.y1),
+            left: Math.min(box.x1, box.x2),
+            top: Math.min(box.y1, box.y2),
+            width: Math.abs(box.x2 - box.x1),
+        }}/>;
+    }
+
+    private renderMenu() {
+        const {menu} = this.state;
+        return menu && <ContextMenu
+            // Another click with the right button opens it somewhere else
+            key={`${menu.x} ${menu.y}`}
+            x={menu.x}
+            y={menu.y}
+            close={this.closeMenu}
+        >
+            <button
+                type={'button'}
+                className={'dropdown-item'}
+                disabled={!menu.gap}
+                title={menu.gap ? tr('Closes the gap: everything to the right of it moves left') :
+                    tr('There is no gap here that could be closed')}
+                onClick={() => this.props.change(closeGap(this.props.blocks, menu.gap), 'gap' + (++this.dragCount))}
+            >
+                <ArrowBarLeft/> {tr('Ripple Delete')}
+                {menu.gap && <small>{formatTime(menu.gap.end - menu.gap.start, 1)}</small>}
+            </button>
+        </ContextMenu>;
     }
 
     private renderLabels() {
@@ -205,7 +271,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
     }
 
     private renderBlock(block: ShowBlock) {
-        const {isMissing, scale, selectedID} = this.props;
+        const {isMissing, scale, selectedIDs} = this.props;
         const missing = block.type === 'midi' && isMissing(block.filename);
         const title = block.type === 'midi' ? songName(block.filename) : tr('Normal operation');
         const details = block.type === 'midi' ?
@@ -220,11 +286,12 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             className={classes.join(' ')}
             role={'button'}
             tabIndex={0}
-            aria-pressed={block.id === selectedID}
+            aria-pressed={selectedIDs.includes(block.id)}
             aria-label={`${title}, ${formatTime(block.start, 1)}`}
             title={missing ? tr('This file is no longer in the MIDI archive') : `${title}\n${details}`}
             style={{left: block.start * scale, width: Math.max(4, block.duration * scale)}}
-            onFocus={() => this.props.select(block.id)}
+            // With the mouse this is done when it is pressed
+            onFocus={() => !this.pressing && this.props.select([block.id])}
             onDoubleClick={(ev) => this.lines.get(block.id)?.addPoint(ev.clientX, ev.clientY)}
             {...this.dragHandlers(block, 'all')}
         >
@@ -247,7 +314,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             scale={scale}
             maxOntime={maxOntime}
             maxBPS={maxBPS}
-            select={() => this.props.select(block.id)}
+            select={() => this.props.select([block.id])}
             change={(changes, key) => this.props.change(changeBlock(this.props.blocks, block.id, changes), key)}
             snapTime={(time) => roundTime(snap(time, [this.position], SNAP_PX / scale))}
         />;
@@ -296,15 +363,19 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
     private dragHandlers(block: ShowBlock, part: DragPart) {
         return {
             onPointerDown: (ev: React.PointerEvent<HTMLElement>) => {
-                if (ev.button !== 0) {
+                // With these keys the track selects several blocks
+                if (ev.button !== 0 || this.isAdding(ev)) {
                     return;
                 }
                 ev.stopPropagation();
                 ev.currentTarget.setPointerCapture(ev.pointerId);
-                this.props.select(block.id);
+                const {selectedIDs} = this.props;
+                const ids = part === 'all' && selectedIDs.includes(block.id) ? selectedIDs : [block.id];
+                this.props.select(ids);
                 this.drag = {
                     blocks: this.props.blocks,
                     id: block.id,
+                    ids,
                     key: 'drag' + (++this.dragCount),
                     moved: false,
                     part,
@@ -317,7 +388,12 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                     this.onDrag(ev.clientX + this.scrollRef.current.scrollLeft, ev.altKey);
                 }
             },
-            onPointerUp: () => this.drag = undefined,
+            onPointerUp: () => {
+                if (this.drag && !this.drag.moved) {
+                    this.props.select([block.id]);
+                }
+                this.drag = undefined;
+            },
         };
     }
 
@@ -340,29 +416,103 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
             result = changeBlock(drag.blocks, drag.id, {duration: end - block.start});
         } else {
             // Either edge can snap, whichever is closer to something
-            const start = block.start + delta;
-            const end = start + block.duration;
+            const group = drag.blocks.filter(({id}) => drag.ids.includes(id));
+            const start = group[0].start + delta;
+            const end = blockEnd(group[group.length - 1]) + delta;
             const startShift = snap(start, targets, tolerance) - start;
             const endShift = snap(end, targets, tolerance) - end;
             const useEnd = startShift === 0 || (endShift !== 0 && Math.abs(endShift) < Math.abs(startShift));
-            result = moveBlock(drag.blocks, drag.id, start + (useEnd ? endShift : startShift));
+            const move = this.props.ripple ? rippleMove : moveBlocks;
+            result = move(drag.blocks, drag.ids, delta + (useEnd ? endShift : startShift));
         }
         this.props.change(result, drag.key);
     }
 
     private getSnapTargets(drag: Drag): number[] {
         const targets = [0, this.position];
+        // Those that move along are no targets
+        const firstMoved = this.props.ripple && drag.part === 'all' ?
+            drag.blocks.find(({id}) => drag.ids.includes(id)).start : Infinity;
         for (const block of drag.blocks) {
-            if (block.id !== drag.id) {
+            if (!drag.ids.includes(block.id) && block.start < firstMoved) {
                 targets.push(block.start, blockEnd(block));
             }
         }
         return targets;
     }
 
+    private isAdding(ev: React.PointerEvent) {
+        return ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    }
+
+    private timeAt(clientX: number) {
+        const element = this.scrollRef.current;
+        return (clientX - element.getBoundingClientRect().left - element.clientLeft + element.scrollLeft) /
+            this.props.scale;
+    }
+
+    private readonly startBox = (ev: React.PointerEvent<HTMLElement>) => {
+        if (ev.button !== 0 || (ev.target !== ev.currentTarget && !this.isAdding(ev))) {
+            return;
+        }
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+        const {left, top} = ev.currentTarget.getBoundingClientRect();
+        this.boxStart = {
+            keep: this.isAdding(ev) ? this.props.selectedIDs : [],
+            x: ev.clientX - left,
+            y: ev.clientY - top,
+        };
+    }
+
+    private readonly drawBox = (ev: React.PointerEvent<HTMLElement>) => {
+        if (!this.boxStart || !ev.currentTarget.hasPointerCapture(ev.pointerId)) {
+            return;
+        }
+        const {keep, x, y} = this.boxStart;
+        const {height, left, top, width} = ev.currentTarget.getBoundingClientRect();
+        const x2 = Math.max(0, Math.min(width, ev.clientX - left));
+        const y2 = Math.max(0, Math.min(height, ev.clientY - top));
+        if (!this.state.box && Math.hypot(x2 - x, y2 - y) < DRAG_THRESHOLD_PX) {
+            return;
+        }
+        this.setState({box: {x1: x, x2, y1: y, y2}});
+        const from = Math.min(x, x2) / this.props.scale;
+        const to = Math.max(x, x2) / this.props.scale;
+        // The blocks are as high as the track
+        this.props.select(this.props.blocks.filter((block) =>
+            keep.includes(block.id) || (block.start < to && blockEnd(block) > from)).map(({id}) => id));
+    }
+
+    private readonly endBox = (ev: React.PointerEvent<HTMLElement>) => {
+        if (!this.boxStart || this.state.box) {
+            return;
+        }
+        // Just a click
+        if (this.isAdding(ev)) {
+            const time = this.timeAt(ev.clientX);
+            const {keep} = this.boxStart;
+            const hit = this.props.blocks.find((block) => block.start <= time && time < blockEnd(block));
+            if (hit) {
+                this.props.select(keep.includes(hit.id) ? keep.filter((id) => id !== hit.id) : [...keep, hit.id]);
+            }
+        } else {
+            this.props.select([]);
+            this.seekTo(ev);
+        }
+    }
+
+    private readonly openMenu = (ev: React.MouseEvent<HTMLElement>) => {
+        if (ev.target === ev.currentTarget) {
+            ev.preventDefault();
+            const gap = gapAt(this.props.blocks, this.timeAt(ev.clientX));
+            this.setState({menu: {gap, x: ev.clientX, y: ev.clientY}});
+        }
+    }
+
+    private readonly closeMenu = () => this.setState({menu: undefined});
+
     private seekTo(ev: React.PointerEvent) {
-        const left = this.scrollRef.current.getBoundingClientRect().left;
-        const time = (ev.clientX - left + this.scrollRef.current.scrollLeft) / this.props.scale;
+        const time = this.timeAt(ev.clientX);
         const edges: number[] = [0];
         this.props.blocks.forEach((block) => edges.push(block.start, blockEnd(block)));
         this.props.seek(Math.max(0, ev.altKey ? time : snap(time, edges, SNAP_PX / this.props.scale)));

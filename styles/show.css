@@ -81,6 +81,15 @@
 .fx-show-files small { color: var(--ink-3); font: 400 14px/1.5 var(--font-inst); font-variant-numeric: tabular-nums; }
 .fx-show-values .fx-param-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* --- Selecting several blocks, gaps --- */
+.fx-show-box { position: absolute; z-index: 3; border: 1px solid var(--ink); border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, transparent); pointer-events: none; }
+.fx-show-gap { position: absolute; top: 5px; bottom: 5px; border: 1px dashed var(--ink-2); border-radius: var(--r-s); background: color-mix(in srgb, var(--ink) 10%, transparent); pointer-events: none; }
+.fx-context-menu { position: fixed; z-index: 1080; min-width: 0; }
+.fx-context-menu .dropdown-item { display: flex; align-items: center; gap: 8px; }
+.fx-context-menu small { margin-left: auto; padding-left: 14px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.fx-show-ripple { margin-left: 4px; }
+.fx-show-ripple[aria-pressed=true], .fx-show-ripple[aria-pressed=true]:hover { background: var(--copper-fill); color: var(--on-copper); }
+
 /* --- The line of one value in each block, with points to drag --- */
 .fx-show-line { position: absolute; inset: 7px 0; pointer-events: none; }
 .fx-show-line svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

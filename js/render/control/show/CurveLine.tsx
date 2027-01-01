@@ -188,7 +188,8 @@ export class CurveLine extends React.Component<CurveLineProps, CurveLineState> {
                 this.setState({active: undefined});
             },
             onPointerDown: (ev: React.PointerEvent<Element>) => {
-                if (ev.button !== 0) {
+                // With these keys blocks are selected
+                if (ev.button !== 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey) {
                     return;
                 }
                 ev.stopPropagation();

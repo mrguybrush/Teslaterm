@@ -18,20 +18,80 @@ function makeRoom(blocks: ShowBlock[]): ShowBlock[] {
  * Everything behind moves aside.
  */
 export function insertBlock(others: ShowBlock[], block: ShowBlock, wantedStart: number): ShowBlock[] {
+    return insertBlocks(others, [block], wantedStart);
+}
+
+/** As insertBlock, but the blocks of the group keep their distances. Others can end up in the gaps between them. */
+function insertBlocks(others: ShowBlock[], group: ShowBlock[], wantedStart: number): ShowBlock[] {
     let start = roundTime(Math.max(0, wantedStart));
     const hit = others.find((other) => other.start < start && start < blockEnd(other));
     if (hit) {
         start = start < hit.start + hit.duration / 2 ? hit.start : blockEnd(hit);
     }
+    const placed = shiftBlocks(group, start - group[0].start);
+    let end = 0;
+    const moved = others.map((other) => {
+        let otherStart = Math.max(other.start, end);
+        for (const block of placed) {
+            if (block.start < roundTime(otherStart + other.duration) && blockEnd(block) > otherStart) {
+                otherStart = blockEnd(block);
+            }
+        }
+        const result = otherStart === other.start ? other : {...other, start: otherStart};
+        end = blockEnd(result);
+        return result;
+    });
+    return [...placed, ...moved].sort((a, b) => a.start - b.start);
+}
+
+function shiftBlocks(blocks: ShowBlock[], shift: number): ShowBlock[] {
+    return blocks.map((block) => ({...block, start: roundTime(block.start + shift)}));
+}
+
+/** Moves several blocks together. */
+export function moveBlocks(blocks: ShowBlock[], ids: string[], shift: number): ShowBlock[] {
+    const group = blocks.filter(({id}) => ids.includes(id));
+    return insertBlocks(blocks.filter(({id}) => !ids.includes(id)), group, group[0].start + shift);
+}
+
+/** Moves the first of these blocks and everything after it, but not into the block before. */
+export function rippleMove(blocks: ShowBlock[], ids: string[], shift: number): ShowBlock[] {
+    const first = blocks.findIndex(({id}) => ids.includes(id));
+    const min = first > 0 ? blockEnd(blocks[first - 1]) : 0;
+    const limited = Math.max(min - blocks[first].start, shift);
+    return [...blocks.slice(0, first), ...shiftBlocks(blocks.slice(first), limited)];
+}
+
+/** Puts copies of the blocks behind the last one of them. */
+export function duplicateBlocks(blocks: ShowBlock[], copies: ShowBlock[]): ShowBlock[] {
+    const end = blockEnd(copies[copies.length - 1]);
     return [
-        ...others.filter((other) => other.start < start),
-        ...makeRoom([{...block, start}, ...others.filter((other) => other.start >= start)]),
+        ...blocks.filter(({start}) => start < end),
+        ...makeRoom([...shiftBlocks(copies, end - copies[0].start), ...blocks.filter(({start}) => start >= end)]),
     ];
 }
 
-export function moveBlock(blocks: ShowBlock[], id: string, start: number): ShowBlock[] {
-    const block = blocks.find((b) => b.id === id);
-    return insertBlock(blocks.filter((b) => b.id !== id), block, start);
+export interface Gap {
+    start: number;
+    end: number;
+}
+
+/** The empty part before a block. After the last block there is none. */
+export function gapAt(blocks: ShowBlock[], time: number): Gap | undefined {
+    const next = blocks.findIndex(({start}) => start > time);
+    if (next < 0) {
+        return undefined;
+    }
+    const gapStart = next > 0 ? blockEnd(blocks[next - 1]) : 0;
+    return gapStart <= time ? {end: blocks[next].start, start: gapStart} : undefined;
+}
+
+/** Everything behind the gap moves to its start. */
+export function closeGap(blocks: ShowBlock[], gap: Gap): ShowBlock[] {
+    return [
+        ...blocks.filter(({start}) => start < gap.end),
+        ...shiftBlocks(blocks.filter(({start}) => start >= gap.end), gap.start - gap.end),
+    ];
 }
 
 /** Changes values of a block. Its duration is limited by the length of the MIDI file. */
