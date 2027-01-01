@@ -53,6 +53,11 @@ export class PianoMidiRecorder {
         }
     }
 
+    /** Time since the end of the count-in, 0 until then */
+    public get elapsedSeconds(): number {
+        return Math.max(0, performance.now() - this.startTime) / 1000;
+    }
+
     public cancel() {
         clearTimeout(this.beatHandle);
     }

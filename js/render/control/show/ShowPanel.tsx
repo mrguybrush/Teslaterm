@@ -25,6 +25,7 @@ import {MidiSong, parseMidiSong} from "../../../common/MidiSong";
 import {ShowPlayer} from "../../../common/ShowPlayer";
 import {
     blockEnd,
+    MAX_POWER,
     newID,
     roundTime,
     Show,
@@ -32,20 +33,28 @@ import {
     showLength,
     ShowPlaybackState,
     ShowPlayerState,
+    ShowTrack,
 } from "../../../common/ShowTypes";
+import {CoilSynth} from "../../audio/CoilSynth";
 import {ShowPreviewOutput} from "../../audio/ShowPreviewOutput";
 import {processIPC} from "../../ipc/IPCProvider";
 import {TTComponent} from "../../TTComponent";
+import {PianoMidiRecorder} from "../PianoMidiRecorder";
+import {NoteCapture} from "../PianoPanel";
+import {SimpleSlider} from "../sliders/SimpleSlider";
 import {MidiPicker} from "./MidiPicker";
+import {RecordBar, RecordSettings} from "./RecordBar";
 import {canSplit, changeBlock, insertBlock, moveBlock, ShowHistory, splitBlock} from "./ShowEditing";
 import {ShowInspector} from "./ShowInspector";
-import {formatTime, ShowTimeline} from "./ShowTimeline";
+import {formatTime, ShowTimeline, songName} from "./ShowTimeline";
 
 export interface ShowPanelProps {
     coil: CoilID;
     disabled: boolean;
     // The sliders are synchronized only when something changes, so the panel needs to know how they are right now
     getSliders: () => ISliderState | undefined;
+    // Passes on everything played on the piano, until it is set to undefined
+    setCapture: (capture: NoteCapture | undefined) => void;
 }
 
 type Dialog = { type: 'rename', name: string } | { type: 'delete' } | { type: 'midi' };
@@ -65,10 +74,16 @@ interface ShowPanelState {
     dialog?: Dialog;
     // MIDI file which was to be inserted, but is damaged
     unreadable?: string;
+    recordBarOpen: boolean;
+    recording: boolean;
+    countIn?: number;
+    recordMessage?: string;
+    recordSettings: RecordSettings;
 }
 
 // The panel only exists while its tab is open. This is kept until the program is closed.
 let lastShowID: string | undefined;
+let lastRecordSettings: RecordSettings = {bpm: 120, metronome: true};
 const histories = new Map<string, ShowHistory>();
 
 const SAVE_DELAY_MS = 400;
@@ -94,11 +109,15 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     private animation?: number;
     private fittedID?: string;
     private insertWhenLoaded?: string;
+    private recorder?: PianoMidiRecorder;
+    private waitingForRecording = false;
+    private readonly clicks = new CoilSynth();
 
     constructor(props: ShowPanelProps) {
         super(props);
         this.state = {
-            cursor: 0, outputToCoil: false, playback: 'stopped', scale: 40, sliders: props.getSliders(),
+            cursor: 0, outputToCoil: false, playback: 'stopped', recordBarOpen: false,
+            recordSettings: lastRecordSettings, recording: false, scale: 40, sliders: props.getSliders(),
         };
     }
 
@@ -120,6 +139,17 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.addIPCListener(
             getToRenderIPCPerCoil(this.props.coil).sliders.syncSettings, (sliders) => this.setState({sliders}),
         );
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.midiPlaylist.recordingSaved, ({error, filename}) => {
+            if (this.waitingForRecording) {
+                this.waitingForRecording = false;
+                if (filename) {
+                    this.setState({recordMessage: tr('Inserted as "{name}"', {name: songName(filename)})});
+                    this.addMidiBlock(filename);
+                } else {
+                    this.setState({recordMessage: tr('Saving failed: {error}', {error})});
+                }
+            }
+        });
         processIPC.send(CHANNELS.requestShows, undefined);
         processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.requestLibrary, undefined);
         window.addEventListener('keydown', this.onKeyDown);
@@ -142,6 +172,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         super.componentWillUnmount();
         window.removeEventListener('keydown', this.onKeyDown);
         cancelAnimationFrame(this.animation);
+        this.stopRecording();
         this.endPreview();
         this.save();
         if (this.coilTimer) {
@@ -152,10 +183,38 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
 
     public render() {
         const show = this.show;
-        return <div className={'fx-show'}>
+        return <div className={'fx-show' + (this.state.recording ? ' recording' : '')}>
             {this.state.shows && (show ? <>
                 {this.renderToolbar(show)}
+                {this.state.recordBarOpen && <RecordBar
+                    coil={this.props.coil}
+                    settings={this.state.recordSettings}
+                    recording={this.state.recording}
+                    countIn={this.state.countIn}
+                    message={this.state.recordMessage}
+                    change={(recordSettings) => {
+                        lastRecordSettings = recordSettings;
+                        this.setState({recordSettings});
+                    }}
+                    toggle={() => this.state.recording ? this.stopRecording() : this.startRecording()}
+                    close={() => this.setState({recordBarOpen: false, recordMessage: undefined})}
+                />}
                 <div className={'fx-show-timeline'}>
+                    <div
+                        className={'fx-show-power'}
+                        title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}
+                    >
+                        <SimpleSlider
+                            title={tr('Power')}
+                            unit={'%'}
+                            value={Math.round(this.power * 100)}
+                            min={0}
+                            max={MAX_POWER * 100}
+                            setValue={(percent) => this.changeTrack({power: percent / 100}, 'power')}
+                            visuallyEnabled={true}
+                            disabled={false}
+                        />
+                    </div>
                     <div className={'fx-show-zoom'}>
                         {this.button(tr('Zoom out'), <ZoomOut/>, () => this.zoom(0.667))}
                         {this.button(tr('Zoom in (Ctrl+mouse wheel)'), <ZoomIn/>, () => this.zoom(1.5))}
@@ -167,6 +226,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         selectedID={this.state.selectedID}
                         scale={this.state.scale}
                         maxOntime={this.maxOntime}
+                        power={this.power}
                         getSong={(filename) => this.songs.get(filename)}
                         isMissing={(filename) => this.isMissing(filename)}
                         select={(selectedID) => this.setState({selectedID})}
@@ -198,6 +258,10 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         return this.show?.tracks[0].blocks ?? [];
     }
 
+    private get power(): number {
+        return this.show?.tracks[0].power ?? 1;
+    }
+
     private get selected(): ShowBlock | undefined {
         return this.blocks.find(({id}) => id === this.state.selectedID);
     }
@@ -219,7 +283,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     }
 
     private get position(): number {
-        if (this.coilPlays) {
+        if (this.recorder) {
+            return this.state.cursor + this.recorder.elapsedSeconds;
+        } else if (this.coilPlays) {
             const elapsed = this.coilState.state === 'playing' ? (performance.now() - this.coilStateTime) / 1000 : 0;
             return Math.min(this.coilState.position + elapsed, this.show ? showLength(this.show) : Infinity);
         } else {
@@ -285,6 +351,15 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 <Button size={'sm'} variant={'secondary'} onClick={() => this.setState({dialog: {type: 'midi'}})}>
                     <MusicNoteBeamed/> {tr('MIDI file')}
                 </Button>
+                <Button
+                    size={'sm'}
+                    variant={'secondary'}
+                    title={tr('Record MIDI')}
+                    aria-expanded={this.state.recordBarOpen}
+                    onClick={() => this.setState({recordBarOpen: !this.state.recordBarOpen, recordMessage: undefined})}
+                >
+                    <span className={'fx-rec-dot'}/> {tr('Record')}
+                </Button>
             </div>
         </div>;
     }
@@ -311,6 +386,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             key={block.id}
             block={block}
             maxOntime={this.maxOntime}
+            power={this.power}
             maxBPS={this.state.sliders?.maxBPS || 1000}
             canSplit={canSplit(block, this.position)}
             move={(start) => this.changeBlocks(moveBlock(this.blocks, block.id, start))}
@@ -414,7 +490,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.addShow({
             id: newID(),
             name: tr('Show {number}', {number: count}),
-            tracks: [{blocks: [], id: newID()}],
+            tracks: [{blocks: [], id: newID(), power: 1}],
             version: 1,
         });
     }
@@ -464,8 +540,12 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     }
 
     private changeBlocks(blocks: ShowBlock[], key?: string, maxPause?: number) {
+        this.changeTrack({blocks}, key, maxPause);
+    }
+
+    private changeTrack(changes: Partial<ShowTrack>, key?: string, maxPause?: number) {
         const show = this.show;
-        this.commit({...show, tracks: [{...show.tracks[0], blocks}, ...show.tracks.slice(1)]}, key, maxPause);
+        this.commit({...show, tracks: [{...show.tracks[0], ...changes}, ...show.tracks.slice(1)]}, key, maxPause);
     }
 
     private undo() {
@@ -659,14 +739,51 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                 this.setState({outputToCoil: true, playback: state.state});
             }
         } else if (played) {
-            this.setState({cursor: 0, playback: 'stopped'});
+            this.setState({cursor: this.recorder ? this.state.cursor : 0, playback: 'stopped'});
+        }
+    }
+
+    // --- Recording ---
+
+    private startRecording() {
+        const cursor = roundTime(this.position);
+        const {bpm, metronome} = this.state.recordSettings;
+        this.stop();
+        this.setState({countIn: 1, cursor, recordMessage: undefined, recording: true});
+        this.recorder = new PianoMidiRecorder(bpm, 4, {
+            onBeat: (countIn, accent) => {
+                if (countIn !== this.state.countIn) {
+                    this.setState({countIn});
+                }
+                if (countIn !== undefined || metronome) {
+                    this.clicks.click(accent);
+                }
+            },
+        });
+        this.props.setCapture((note, on) => this.recorder?.recordNote(note, on));
+    }
+
+    /** The recording is stored in the archive, like all MIDI files, and then inserted where it was started. */
+    private stopRecording() {
+        if (!this.recorder) {
+            return;
+        }
+        const recording = this.recorder.finish(tr('{name} recording', {name: this.show.name}));
+        this.recorder = undefined;
+        this.props.setCapture(undefined);
+        this.setState({countIn: undefined, recording: false});
+        if (recording) {
+            this.waitingForRecording = true;
+            processIPC.send(IPC_CONSTANTS_TO_MAIN.midiPlaylist.saveRecording, recording);
+        } else {
+            this.setState({recordMessage: tr('Nothing was played, nothing was inserted.')});
         }
     }
 
     // While playing this runs with every frame of the screen, without rendering the panel
     private showPosition = () => {
         cancelAnimationFrame(this.animation);
-        const playing = this.state.playback === 'playing';
+        const playing = this.state.playback === 'playing' || this.recorder !== undefined;
         const position = this.position;
         this.timelineRef.current?.setPosition(position, playing);
         if (this.timeRef.current) {
@@ -683,6 +800,14 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
             target.type !== 'range' :
             ['TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
         if (typing || this.state.dialog || ev.defaultPrevented || !this.show) {
+            return;
+        }
+        if (this.recorder) {
+            // All other keys play notes
+            if (ev.key === ' ' || ev.key === 'Escape') {
+                ev.preventDefault();
+                this.stopRecording();
+            }
             return;
         }
         const control = ev.ctrlKey || ev.metaKey;

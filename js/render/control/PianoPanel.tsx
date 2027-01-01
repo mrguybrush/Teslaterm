@@ -16,6 +16,8 @@ import {MidiSourceSelect} from "./MidiSourceSelect";
 import {PianoMidiRecorder} from "./PianoMidiRecorder";
 import {clearPianoMidiHandler, PianoMidiHandler, setPianoMidiHandler} from "./PianoMidiInput";
 
+export type NoteCapture = (note: number, on: boolean) => void;
+
 export interface PianoPanelProps {
     coil: CoilID;
     // Whether this is one of multiple connected coils.
@@ -29,6 +31,8 @@ export interface PianoPanelProps {
     setActive: (active: boolean) => void;
     // Whether to actually render the on-screen keyboard/controls (only when this tab is selected).
     visible: boolean;
+    // Set while something else records what is played here. Until then nothing of it goes to the coil.
+    capture?: NoteCapture;
     // User-saved Autonomous mode presets, persisted outside this component - the 10 built-in ones
     // live only here since they never change.
     autonomousPresets: AutonomousPreset[];
@@ -492,6 +496,9 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
                 this.releaseAll();
             }
         }
+        if (this.props.capture && this.state.outputToCoil) {
+            this.setState({outputToCoil: false});
+        }
         if (prevState.outputToCoil !== this.state.outputToCoil) {
             this.onOutputChanged();
         }
@@ -551,6 +558,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         if (live) {
             this.recordLoopEvent(note, true);
             this.midiRecorder?.recordNote(note, true);
+            this.props.capture?.(note, true);
         }
         const previous = this.soundingVoices.get(key);
         if (previous && (previous.note !== note || previous.onCoil !== this.state.outputToCoil)) {
@@ -568,6 +576,7 @@ export class PianoPanel extends TTComponent<PianoPanelProps, PianoPanelState> {
         if (live) {
             this.recordLoopEvent(note, false);
             this.midiRecorder?.recordNote(note, false);
+            this.props.capture?.(note, false);
         }
         this.endVoice(key);
     }

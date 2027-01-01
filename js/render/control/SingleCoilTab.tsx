@@ -29,7 +29,7 @@ import {Gauges} from "./gauges/Gauges";
 import {MenuBar} from "./menu/Menu";
 import {VideoPanel} from "../flightrecord/VideoPanel";
 import {MidiPlaylistPanel} from "./MidiPlaylistPanel";
-import {PianoPanel} from "./PianoPanel";
+import {NoteCapture, PianoPanel} from "./PianoPanel";
 import {ShowPanel} from "./show/ShowPanel";
 import {FrequencyScopePanel} from "./scope/FrequencyScopePanel";
 import {Oscilloscope} from "./scope/Oscilloscope";
@@ -88,6 +88,8 @@ interface SingleCoilTabState {
     dockSize: DockSize;
     pianoActive: boolean;
     showActive: boolean;
+    // Records what is played on the piano into a show
+    capture?: NoteCapture;
 }
 
 export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTabState> {
@@ -112,7 +114,7 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
 
     public render() {
         const {coil, config, connectionStatus, level, ud3State} = this.props;
-        const {dockSize, pianoActive, showActive} = this.state;
+        const {capture, dockSize, pianoActive, showActive} = this.state;
         const phase = getCoilPhase(connectionStatus, ud3State);
         // Nothing counts as open while the tools are folded away, so panels neither draw nor keep
         // listening for keys that are not meant for them.
@@ -162,6 +164,7 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                                 coil={coil}
                                 disabled={disabled}
                                 getSliders={() => this.sliders}
+                                setCapture={(capture) => this.setState({capture})}
                             />}
                             {openTool === Tool.equalizer && <EqualizerPanel coil={coil}/>}
                             {openTool === Tool.video && <VideoPanel config={config} coil={coil}/>}
@@ -170,7 +173,8 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                                 multicoil={level === 'single-coil'}
                                 midiEnabled={config.advancedOptions.enableMIDIInput}
                                 disabled={disabled}
-                                active={pianoActive}
+                                active={pianoActive || capture !== undefined}
+                                capture={capture}
                                 setActive={(newActive) => this.setState({pianoActive: newActive})}
                                 visible={openTool === Tool.piano}
                                 autonomousPresets={config.autonomousPresets}
