@@ -65,6 +65,8 @@ export const IPC_CONSTANTS_TO_RENDERER = {
     visualizerEvent: makeKey<VisualizerEvent>('visualizer-event'),
     show: {
         // Already stored, and to be opened
+        // Came in without being asked for, the open show stays
+        added: makeKey<Show>('show-added'),
         imported: makeKey<Show>('show-imported'),
         playerState: makeKey<ShowPlayerState>('show-player-state'),
         shows: makeKey<Show[]>('show-list'),

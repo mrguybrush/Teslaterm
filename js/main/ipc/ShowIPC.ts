@@ -23,9 +23,11 @@ import {
 } from "../media/ShowPlayback";
 import {ipcs, MainIPC} from "./IPCProvider";
 import {EXAMPLE_SHOWS} from "../../common/ExampleShows";
+import {fetchOnlineShows} from "../media/OnlineShowSource";
 
 export class ShowIPC {
     private readonly processIPC: MainIPC;
+    private lookedOnline = false;
 
     constructor(processIPC: MainIPC) {
         this.processIPC = processIPC;
@@ -35,6 +37,11 @@ export class ShowIPC {
             processIPC.send(IPC_CONSTANTS_TO_RENDERER.show.shows, listShows());
             sendShowState();
             forEachCoil(fetchCoilConfig);
+            // Like an update, once per start as soon as shows are looked at
+            if (!this.lookedOnline) {
+                this.lookedOnline = true;
+                this.fetchOnline(false);
+            }
         });
         processIPC.on(channels.save, (show) => this.tryFileAccess(() => saveShow(show)));
         processIPC.onAsync(channels.exportFile, (show) => this.exportFile(show));
@@ -47,6 +54,7 @@ export class ShowIPC {
                 );
             }
         });
+        processIPC.onAsync(channels.fetchOnline, () => this.fetchOnline(true));
         processIPC.on(channels.delete, (id) => this.tryFileAccess(() => deleteShow(id)));
         processIPC.on(channels.changed, (show) => updateRunningShow(show));
         processIPC.onAsync(channels.start, (request) => startShow(request));
@@ -72,6 +80,27 @@ export class ShowIPC {
         } catch (e) {
             console.error("While importing show:", e);
             this.showToast(tr('This file could not be read as a show.'), ToastSeverity.error);
+        }
+    }
+
+    // Only when asked for does it say that there is nothing new, or that it did not work
+    private async fetchOnline(asked: boolean) {
+        try {
+            const count = await fetchOnlineShows((show) => {
+                ipcs.midiPlaylist.sendLibrary();
+                this.processIPC.send(IPC_CONSTANTS_TO_RENDERER.show.added, show);
+                this.showToast(tr('New show: "{name}"', {name: show.name}), ToastSeverity.info);
+            });
+            if (asked && count === 0) {
+                this.showToast(tr('There are no new shows.'), ToastSeverity.info);
+            }
+        } catch (e) {
+            console.warn("While looking for new shows:", e);
+            if (asked) {
+                this.showToast(
+                    tr('Looking for new shows failed: {error}', {error: String(e.message ?? e)}), ToastSeverity.error,
+                );
+            }
         }
     }
 

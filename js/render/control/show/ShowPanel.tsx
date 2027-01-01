@@ -10,7 +10,7 @@ import {
     ArrowsCollapse,
     ArrowsExpand,
     BoxArrowInDown,
-    BoxArrowUp,
+    BoxArrowUp, CloudArrowDown,
     Clipboard,
     Files,
     LightningCharge,
@@ -186,6 +186,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     public componentDidMount() {
         this.powerTimer = window.setInterval(() => this.sendPower(this.power), 500);
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.shows, (shows) => this.onShows(shows));
+        this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.added, (show) => this.setState((state) => (state.shows ?
+            {shows: [...state.shows.filter(({id}) => id !== show.id), show]} : null)));
         this.addIPCListener(IPC_CONSTANTS_TO_RENDERER.show.imported, (show) => {
             // It is stored already, so if this panel was just opened it may be in the list
             const others = (this.state.shows ?? []).filter(({id}) => id !== show.id);
@@ -550,6 +552,9 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                         </Dropdown.Item>
                         <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.exportFile, show)}>
                             <BoxArrowUp/> {tr('Export show...')}
+                        </Dropdown.Item>
+                        <Dropdown.Item as={Button} onClick={() => processIPC.send(CHANNELS.fetchOnline, undefined)}>
+                            <CloudArrowDown/> {tr('Look for new shows')}
                         </Dropdown.Item>
                         <Dropdown.Divider/>
                         {EXAMPLE_SHOWS.map(({file, title}) => <Dropdown.Item

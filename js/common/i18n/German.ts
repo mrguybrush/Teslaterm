@@ -440,6 +440,10 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Look for new shows': 'Nach neuen Shows suchen',
+    'New show: "{name}"': 'Neue Show: „{name}“',
+    'There are no new shows.': 'Es gibt keine neuen Shows.',
+    'Looking for new shows failed: {error}': 'Die Suche nach neuen Shows ist fehlgeschlagen: {error}',
     'The feather and the spark': 'Die Feder und der Funke',
     'Semitones, with Shift an octave': 'Halbtöne, mit Umschalt eine Oktave',
     'Transpose up': 'Höher',
