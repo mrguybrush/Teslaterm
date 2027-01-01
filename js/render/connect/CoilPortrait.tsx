@@ -30,7 +30,7 @@ const TAU = Math.PI * 2;
 // All sizes are shares of `unit`; heights are measured up from the base plate.
 const PLATE_R = .245;
 const PLATE_THICKNESS = .016;
-const COIL_R = .047;
+const COIL_R = .058;
 const PRIMARY_INNER_R = .125;
 const PRIMARY_PITCH = .0255;
 const PRIMARY_TURNS = 4;
