@@ -52,7 +52,11 @@ const FRAME_MS = 1000 / 24;
 // Music needs to be followed more closely than a decoration
 const MUSIC_FRAME_MS = 1000 / 60;
 const MAX_STREAMERS = 30;
-const MAX_PIECES = 1200;
+// Blurring takes longest. In a large window nobody sees that there are fewer pixels.
+const MAX_PICTURE_PIXELS = 300000;
+// More at the same time do not look like more
+const ENOUGH_STREAMERS = 14;
+const MAX_PIECES = 1600;
 // Being crooked, an arm reaches less far than it is long
 const WANDERING = 1.15;
 // From this many sparks at the same time each gets fewer arms, they would only merge into a white spot
@@ -74,7 +78,7 @@ const THREAD_LAYERS: SparkLayer[] = [{blur: .45, color: '250, 225, 255', opacity
 const FLASH_HAZE: SparkLayer = {blur: 15, color: '165, 70, 255', opacity: .5, width: 15};
 const FLASH_THREAD: SparkLayer = {blur: 1.1, color: '255, 235, 255', opacity: .8, width: 2.4};
 // Nothing in the haze is sharp, so it does not need many pixels
-const HAZE_RESOLUTION = .5;
+const HAZE_RESOLUTION = .4;
 const FLASH_FROM = 1;
 // Every now and then a spark hits the ground instead of ending in the air
 const IMPACT_PAUSE_MS = [3000, 4000];
@@ -360,7 +364,7 @@ function growArm(
     let general = angle;
     let untilBranch = length * (depth === 0 ? .12 : .2) * Math.random();
     for (let travelled = 0; travelled < length && pieces.length < MAX_PIECES;) {
-        const step = (2 + Math.random() * 4) * scale;
+        const step = (2.5 + Math.random() * 4.5) * scale;
         general += (Math.random() - .5) * .16;
         heading = general + (heading - general) * .45 + (Math.random() - .5) * 1.35;
         const to = {x: from.x + Math.cos(heading) * step, y: from.y + Math.sin(heading) * step};
@@ -425,15 +429,18 @@ function growImpact(start: Point, target: Point, unit: number, scale: number): S
 }
 
 function paintLayers(
-    pieces: SparkPiece[], layers: SparkLayer[], scale: number, resolution: number, brightness: number,
+    pieces: SparkPiece[], layers: SparkLayer[], scale: number, wantedResolution: number, brightness: number,
+    view: HTMLElement,
 ): SparkPicture {
     const xs = pieces.map(({to}) => to.x).concat(pieces[0].from.x);
     const ys = pieces.map(({to}) => to.y).concat(pieces[0].from.y);
     const margin = Math.max(...layers.map(({blur, width: lineWidth}) => 2.6 * blur + lineWidth)) * scale + 2;
-    const left = Math.floor(Math.min(...xs) - margin);
-    const top = Math.floor(Math.min(...ys) - margin);
-    const width = Math.ceil(Math.max(...xs) + margin) - left;
-    const height = Math.ceil(Math.max(...ys) + margin) - top;
+    // What is outside of the window does not have to be painted
+    const left = Math.floor(Math.max(0, Math.min(...xs)) - margin);
+    const top = Math.floor(Math.max(0, Math.min(...ys)) - margin);
+    const width = Math.ceil(Math.min(view.offsetWidth, Math.max(...xs)) + margin) - left;
+    const height = Math.ceil(Math.min(view.offsetHeight, Math.max(...ys)) + margin) - top;
+    const resolution = Math.min(wantedResolution, Math.sqrt(MAX_PICTURE_PIXELS / (width * height)));
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(width * resolution);
     canvas.height = Math.ceil(height * resolution);
@@ -463,7 +470,7 @@ function paintLayers(
 
 /** A spark as on a photo: fine white threads in a violet haze, thinning out towards the tips. */
 function paintStreamer(
-    pieces: SparkPiece[], scale: number, brightness: number,
+    pieces: SparkPiece[], scale: number, brightness: number, view: HTMLElement,
 ): Pick<Streamer, 'haze' | 'threads'> {
     const flash = brightness > FLASH_FROM;
     // Large ones are blurred enough to get by with less
@@ -471,8 +478,8 @@ function paintStreamer(
     const haze = flash ? [...HAZE_LAYERS, FLASH_HAZE] : HAZE_LAYERS;
     const threads = flash ? [...THREAD_LAYERS, FLASH_THREAD] : THREAD_LAYERS;
     return {
-        haze: paintLayers(pieces, haze, scale, resolution * HAZE_RESOLUTION, brightness),
-        threads: paintLayers(pieces, threads, scale, resolution, brightness),
+        haze: paintLayers(pieces, haze, scale, resolution * HAZE_RESOLUTION, brightness, view),
+        threads: paintLayers(pieces, threads, scale, resolution, brightness, view),
     };
 }
 
@@ -574,7 +581,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         }
         const brightness = (.28 + 1.3 * energy) * (.85 + Math.random() * .3);
         this.streamers.push({
-            ...paintStreamer(pieces, this.lineScale, brightness),
+            ...paintStreamer(pieces, this.lineScale, brightness, this.canvasRef.current),
             born: now,
             brightness,
             dies: now + lifeMs * (.75 + .7 * energy),
@@ -590,7 +597,7 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         target.y = Math.min(target.y, this.canvasRef.current.offsetHeight - 22);
         const pieces = growImpact(tip, target, unit, this.lineScale);
         this.streamers.push({
-            ...paintStreamer(pieces, this.lineScale * 1.3, IMPACT_BRIGHTNESS),
+            ...paintStreamer(pieces, this.lineScale * 1.3, IMPACT_BRIGHTNESS, this.canvasRef.current),
             born: now,
             brightness: IMPACT_BRIGHTNESS,
             dies: now + IMPACT_LIFE_MS,
@@ -602,9 +609,10 @@ export class CoilPortrait extends React.Component<CoilPortraitProps, {}> {
         this.streamers = this.streamers.filter((streamer) => streamer.dies > now);
         if (this.props.music) {
             const strikes = this.props.music.getStrikes(now);
-            for (const {lifeMs, pitch, strength} of strikes) {
+            const free = Math.max(0, ENOUGH_STREAMERS - this.streamers.length);
+            for (const {lifeMs, pitch, strength} of strikes.slice(0, free)) {
                 // Low notes make longer sparks. High ones go more to the left, so a melody can be seen moving.
-                const length = (.09 + .36 * strength) * (1.1 - .35 * pitch);
+                const length = (.18 + .74 * strength) * (1.1 - .35 * pitch);
                 this.strike(now, lifeMs, length, pitch * .6 + Math.random() * .4);
             }
             // Together with another spark, so it always fits the rhythm
