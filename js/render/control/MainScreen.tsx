@@ -35,6 +35,7 @@ interface MainScreenState {
     scriptPopupShown: boolean;
     coilStates: Map<CoilID, CoilState>;
     toasts: ToastManager;
+    tab: string;
 }
 
 export interface MainScreenProps {
@@ -53,6 +54,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
             coilStates: new Map<CoilID, CoilState>(),
             scriptPopup: {confirmationID: 0, message: "", title: undefined},
             scriptPopupShown: false,
+            tab: 'control',
             toasts: {allToasts: [], nextIndex: 0},
         };
     }
@@ -120,7 +122,11 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
     private renderMultiCoil() {
         return (
             <div ref={this.mainDivRef} className={'tt-main-screen'}>
-                <Tab.Container transition={false} defaultActiveKey={'control'}>
+                <Tab.Container
+                    transition={false}
+                    activeKey={this.state.tab}
+                    onSelect={(tab) => this.setState({tab})}
+                >
                     <div className={'fx-multi'}>
                         <div className={'fx-coil-tabs'}>
                             <Nav as={'nav'}>
@@ -132,6 +138,7 @@ export class MainScreen extends ScreenWithDrop<MainScreenProps, MainScreenState>
                         <Tab.Content>
                             <Tab.Pane eventKey={'control'}>
                                 <CentralControlTab
+                                    tabActive={this.state.tab === 'control'}
                                     coils={this.props.coils.map((c) => this.getCoilStatus(c))}
                                     ttConfig={this.props.ttConfig}
                                     config={this.props.config}

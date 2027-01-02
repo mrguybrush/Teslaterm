@@ -78,10 +78,12 @@ function mergeSongs(blocks: MidiBlock[], start: number, duration: number, getSon
     return {beatsPerBar: 4, duration, events, notes, tempos: []};
 }
 
-export function mergeTracks(show: Show, getSong: GetSong): MergedShow {
+// Only the tracks of the given coil, if one is given. Mute and solo are still judged by the whole show.
+export function mergeTracks(show: Show, getSong: GetSong, coil?: number): MergedShow {
     const placed: Placed[] = [];
     show.tracks.forEach((track, index) => {
-        for (const block of !track.speakers && isAudible(show, track) ? track.blocks : []) {
+        const wanted = !track.speakers && (coil === undefined || (track.coil ?? 1) === coil);
+        for (const block of wanted && isAudible(show, track) ? track.blocks : []) {
             if (block.type === 'normal' || getSong(block.filename) !== undefined) {
                 placed.push({block: withPower(block, track.power), track: index});
             }
@@ -123,6 +125,7 @@ export function mergeTracks(show: Show, getSong: GetSong): MergedShow {
         dropped,
         getSong: (filename) => songs.get(filename) ?? getSong(filename),
         // Those for the speakers are not played here, but they count for the length of the show
-        show: {...show, tracks: [{blocks, id: 'merged', power: 1}, ...show.tracks.filter((track) => track.speakers)]},
+        show: {...show, tracks: [{blocks, id: 'merged', power: 1}, ...show.tracks.filter((track) => track.speakers)
+            .map((track) => ({...track, solo: false}))]},
     };
 }

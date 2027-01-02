@@ -1,5 +1,5 @@
 import React from "react";
-import {ArrowBarLeft, ClipboardPlus, LightningCharge, Trash, VolumeUp} from "react-bootstrap-icons";
+import {ArrowBarLeft, ClipboardPlus, Trash} from "react-bootstrap-icons";
 import {tr} from "../../../common/i18n";
 import {MidiSong} from "../../../common/MidiSong";
 import {songFor} from "../../../common/ShowTranspose";
@@ -29,7 +29,10 @@ export interface ShowTimelineProps {
     // The marked one, which recordings and pasted blocks go to
     active: number;
     activate: (track: number) => any;
-    toggle: (track: number, what: 'muted' | 'solo' | 'speakers') => any;
+    toggle: (track: number, what: 'muted' | 'solo') => any;
+    // A number of a coil, 'speakers' or 'off'
+    setOutput: (track: number, output: string) => any;
+    numCoils: number;
     removeTrack: (track: number) => any;
     // Those of the marked track
     blocks: ShowBlock[];
@@ -316,10 +319,7 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                 aria-label={muteLabel} onClick={() => this.props.toggle(index, 'muted')}>M</button>
             <button type={'button'} className={'solo'} aria-pressed={!!track.solo} title={tr('Solo')}
                 aria-label={tr('Solo')} onClick={() => this.props.toggle(index, 'solo')}>S</button>
-            <button type={'button'} className={'output'} aria-pressed={!!track.speakers}
-                title={tr('Whole track: Tesla coil or speakers')}
-                onClick={() => this.props.toggle(index, 'speakers')}
-            >{track.speakers ? <><VolumeUp/> {tr('Speakers')}</> : <><LightningCharge/> {tr('Coil')}</>}</button>
+            {this.renderOutput(track, index)}
             {this.props.tracks.length > 1 && <button
                 type={'button'}
                 title={tr('Delete track')}
@@ -327,6 +327,25 @@ export class ShowTimeline extends React.Component<ShowTimelineProps, ShowTimelin
                 onClick={() => this.props.removeTrack(index)}
             ><Trash/></button>}
         </div>;
+    }
+
+    // What plays the track
+    private renderOutput(track: ShowTrack, index: number) {
+        const value = track.muted ? 'off' : track.speakers ? 'speakers' : String(track.coil ?? 1);
+        const coils = Math.max(this.props.numCoils, track.coil ?? 1);
+        return <select
+            className={'output'}
+            aria-label={tr('Output of the track')}
+            title={tr('Output of the track')}
+            value={value}
+            onChange={(ev) => this.props.setOutput(index, ev.target.value)}
+        >
+            {Array.from({length: coils}, (_, i) => <option key={i} value={String(i + 1)}>
+                {coils > 1 ? tr('Coil {number}', {number: i + 1}) : tr('Coil')}
+            </option>)}
+            <option value={'speakers'}>{tr('Speakers')}</option>
+            <option value={'off'}>{tr('Off|output')}</option>
+        </select>;
     }
 
     private renderBox() {

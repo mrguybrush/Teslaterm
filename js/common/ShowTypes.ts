@@ -65,6 +65,8 @@ export interface ShowTrack {
     solo?: boolean;
     // The whole track is played by the speakers with instrument sounds, never by the coil
     speakers?: boolean;
+    // Otherwise the number of the coil playing it, counted from 1. Not set means the first one.
+    coil?: number;
 }
 
 /** Tempo of the show, which only matters for lining up blocks. */
@@ -116,7 +118,7 @@ export interface ShowPlayerState {
 export interface ShowStartRequest {
     show: Show;
     position: number;
-    // The coil of each track
+    // All which are there, see ShowTrack.coil
     coils: CoilID[];
 }
 
@@ -272,6 +274,7 @@ export function readShow(raw: any, id: string): Show {
             ...(track?.muted === true ? {muted: true} : {}),
             ...(track?.solo === true ? {solo: true} : {}),
             ...(track?.speakers === true ? {speakers: true} : {}),
+            ...(Number.isInteger(track?.coil) && track.coil > 1 && track.coil <= 16 ? {coil: track.coil} : {}),
         };
     });
     const audio = readAudio(raw?.audio);

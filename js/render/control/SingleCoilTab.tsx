@@ -131,8 +131,8 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
         // listening for keys that are not meant for them.
         const openTool = dockSize === 'closed' ? undefined : this.state.tool;
         const disabled = !this.props.allowInteraction;
-        // Shows are made for a single coil so far
         const ordered = applyOrder(TOOLS, toolOrder.value);
+        // With several coils the show is in the tab for all of them
         const tools = ordered.filter((tool) => tool.key !== Tool.show || level === 'combined');
         const folded = foldedBars.value;
         return (
@@ -183,8 +183,9 @@ export class SingleCoilTab extends TTComponent<SingleCoilTabProps, SingleCoilTab
                         >
                             <Terminal disabled={disabled} coil={coil} visible={openTool === Tool.terminal}/>
                             {openTool === Tool.midi_playlist && <MidiPlaylistPanel disabled={disabled}/>}
-                            {openTool === Tool.show && <ShowPanel
+                            {openTool === Tool.show && level === 'combined' && <ShowPanel
                                 coil={coil}
+                                coils={[coil]}
                                 disabled={disabled}
                                 getSliders={() => this.sliders}
                                 setCapture={(capture) => this.setState({capture})}

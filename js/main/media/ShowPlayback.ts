@@ -117,9 +117,41 @@ function findProblem(coil: CoilID): string | undefined {
 
 const toSong = (filename: string) => songs.get(filename);
 
-export async function startShow({coils, position, show}: ShowStartRequest) {
+/** The numbers of the coils which the tracks of the show ask for, counted from 1 */
+function usedCoils(show: Show): number[] {
+    return [...new Set(show.tracks.filter((track) => !track.speakers).map((track) => track.coil ?? 1))].sort();
+}
+
+/** One track for each of the coils, followed by those which only count for the length of the show */
+function mergeForCoils(show: Show, numbers: number[]) {
+    const merges = numbers.map((number) => mergeTracks(show, toSong, number));
+    const speakers = show.tracks.filter((track) => track.speakers).map((track) => ({...track, solo: false}));
+    return {
+        dropped: merges.some((merged) => merged.dropped),
+        getSong: (filename: string) => merges.map((merged) => merged.getSong(filename))
+            .find((song) => song !== undefined),
+        show: {...show, tracks: [
+            ...merges.map((merged, i) => ({...merged.show.tracks[0], id: 'coil' + numbers[i]})), ...speakers,
+        ]},
+    };
+}
+
+// coils: all that are there, in the order of their numbers
+export async function startShow({coils: available, position, show}: ShowStartRequest) {
     stopShow();
     const count = ++startCount;
+    const wanted = usedCoils(show);
+    const numbers = wanted.filter((number) => available[number - 1] !== undefined);
+    const coils = numbers.map((number) => available[number - 1]);
+    // Never onto another coil than the one asked for
+    if (numbers.length < wanted.length) {
+        showToast(
+            tr('Tracks for coil {numbers} are left out, it is not connected.', {
+                numbers: wanted.filter((number) => !numbers.includes(number)).join(', '),
+            }),
+            ToastSeverity.warning,
+        );
+    }
     const problem = coils.map(findProblem).find((p) => p !== undefined);
     if (problem) {
         showToast(problem, ToastSeverity.error);
@@ -156,7 +188,7 @@ export async function startShow({coils, position, show}: ShowStartRequest) {
         showToast(tr('The bus is off, so there will be no sparks.'), ToastSeverity.info);
     }
     const outputs = coils.map((coil, i) => new CoilShowOutput(coil, limits[i].limits));
-    let merged = mergeTracks(show, toSong);
+    let merged = mergeForCoils(show, numbers);
     if (merged.dropped) {
         showToast(
             tr('The coil can not combine normal operation with anything else. The upper track wins.'),
@@ -165,7 +197,7 @@ export async function startShow({coils, position, show}: ShowStartRequest) {
     }
     const player = new ShowPlayer(merged.show, outputs, (filename) => merged.getSong(filename));
     const setShow = (changed: Show) => {
-        merged = mergeTracks(changed, toSong);
+        merged = mergeForCoils(changed, numbers);
         player.setShow(merged.show);
     };
     running = {coils, outputs, player, setShow};

@@ -78,3 +78,9 @@
 .fx-songs li::before { content: counter(song); width: 2ch; color: var(--ink-3); font-family: var(--font-inst); text-align: right; }
 .fx-songs li span { flex: 1 1 auto; }
 .fx-songs li[aria-current=true] { background: var(--copper-soft); color: var(--copper); }
+
+/* All coils: either the overview or the show, which is the same for all of them */
+.fx-central-area { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.fx-central-views { display: flex; gap: 2px; }
+.fx-central-area > .fx-central { flex: 1 1 0; }
+.fx-central-show { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; padding: 0; overflow: hidden; }

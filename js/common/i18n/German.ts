@@ -440,6 +440,11 @@ export const GERMAN = {
 
     // Piano
     'Keyboard piano': 'Tastatur Piano',
+    'Overview': 'Übersicht',
+    'Output of the track': 'Ausgabe der Spur',
+    'Coil {number}': 'Spule {number}',
+    'Off|output': 'Aus',
+    'Tracks for coil {numbers} are left out, it is not connected.': 'Spuren für Spule {numbers} werden ausgelassen, sie ist nicht verbunden.',
     'Whole track: Tesla coil or speakers': 'Ganze Spur: Teslaspule oder Lautsprecher',
     'Speakers': 'Lautsprecher',
     'Coil': 'Spule',

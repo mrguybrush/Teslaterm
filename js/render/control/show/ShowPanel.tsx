@@ -85,6 +85,10 @@ import {ShowInspector} from "./ShowInspector";
 import {ShowTimeline} from "./ShowTimeline";
 
 export interface ShowPanelProps {
+    // Which set of sliders gets the power of the show, by default that of the coil
+    powerSlot?: string;
+    // All which are connected, in the order of their tabs
+    coils: CoilID[];
     coil: CoilID;
     disabled: boolean;
     // The sliders are synchronized only when something changes, so the panel needs to know how they are right now
@@ -334,6 +338,8 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
                             (other, i) => i === track ? {...other, [what]: !other[what]} : other,
                         )})}
                         removeTrack={(track) => this.removeTrack(track)}
+                        numCoils={this.props.coils.length}
+                        setOutput={(track, output) => this.setOutput(track, output)}
                         blocks={this.blocks}
                         selectedIDs={this.state.selectedIDs}
                         ripple={ripple.value}
@@ -463,7 +469,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
 
     // Next to the other sliders, on the left
     private renderPower() {
-        const slot = document.getElementById(`fx-show-power-slot-${this.props.coil}`);
+        const slot = document.getElementById(`fx-show-power-slot-${this.props.powerSlot ?? this.props.coil}`);
         return slot && ReactDOM.createPortal(
             <div title={tr('Multiplies the ontime of all blocks. The limit of the coil still applies.')}>
                 <SimpleSlider
@@ -942,6 +948,24 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
         this.setState({activeTrack: to, selectedIDs: ids});
     }
 
+    private setOutput(index: number, output: string) {
+        // A running show keeps the coils it was started with
+        this.stop();
+        const show = this.show;
+        this.commit({...show, tracks: show.tracks.map((track, i) => {
+            if (i !== index) {
+                return track;
+            } else if (output === 'off') {
+                return {...track, muted: true};
+            }
+            const coil = Number(output);
+            return {
+                ...track, coil: coil > 1 ? coil : undefined, muted: false,
+                speakers: output === 'speakers' || undefined,
+            };
+        })});
+    }
+
     private activate(activeTrack: number) {
         if (activeTrack !== this.trackIndex) {
             this.setState({activeTrack, selectedIDs: []});
@@ -1219,7 +1243,7 @@ export class ShowPanel extends TTComponent<ShowPanelProps, ShowPanelState> {
     // On the coil or on this PC, depending on the switch
     private playFrom(position?: number) {
         if (this.state.outputToCoil) {
-            processIPC.send(CHANNELS.start, {coils: [this.props.coil], position, show: this.show});
+            processIPC.send(CHANNELS.start, {coils: this.props.coils, position, show: this.show});
             return;
         }
         if (!this.preview) {

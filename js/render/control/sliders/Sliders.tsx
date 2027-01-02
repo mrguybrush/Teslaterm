@@ -188,7 +188,7 @@ export class Sliders extends TTComponent<SlidersProps, SliderUIState> {
                 disabled={this.props.disabled || this.state.onlyMaxOntimeSettable}
             />
                 {/* The show puts its power slider here */}
-                {coil !== undefined && <div id={`fx-show-power-slot-${coil}`}/>}
+                <div id={`fx-show-power-slot-${coil ?? 'central'}`}/>
             </section>
         </aside>;
     }
